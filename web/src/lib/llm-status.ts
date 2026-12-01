@@ -68,3 +68,29 @@ export function useLlmRecommend(task: string): Recommendation | null {
   }, [task]);
   return rec;
 }
+
+export interface LimitsResponse { as_of: number; backends: Record<string, Limits> }
+
+/** Plan limits for every backend (no model call). `refresh()` re-reads Codex and Grok for free. `data` is null when the API is missing. */
+export function useLimits(pollMs = 0) {
+  const [data, setData] = useState<LimitsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const load = useCallback(async (refresh: boolean) => {
+    setLoading(true);
+    try {
+      const d = await api<LimitsResponse>(`/api/llm/limits?refresh=${refresh ? 1 : 0}`);
+      setData(d?.backends ? d : null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally { setLoading(false); }
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(() => void load(false), 0);
+    const iv = pollMs ? setInterval(() => void load(false), pollMs) : null;
+    return () => { clearTimeout(t); if (iv) clearInterval(iv); };
+  }, [load, pollMs]);
+  const refresh = useCallback(() => load(true), [load]);
+  return { data, error, loading, refresh };
+}

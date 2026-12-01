@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/lib/use-api";
-import type { Health, PlanUsage } from "@/lib/types";
+import { useLimits, useLlmStatus } from "@/lib/llm-status";
+import type { Health } from "@/lib/types";
 import { fmtDate } from "@/lib/format";
 
 /**
@@ -38,22 +39,28 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
-/** Claude plan use, as two plain figures. Turns ochre past 70% and red past 90%. */
+/** Plan use per backend: the most-used window of each, ochre past 70% and red past 90%. Hidden when unknown. */
 function PlanMeter() {
-  const { data } = useApi<PlanUsage>("/api/plan_usage", () => 120_000);
-  const L = data?.latest;
-  if (!L) return null;
-  const part = (label: string, u: number | null, resets: number | null) => {
-    const pct = Math.round((u ?? 0) * 100);
-    return (
-      <span key={label} title={`${label} plan window: ${pct}% used, resets ${fmtDate(resets)}`} className="whitespace-nowrap">
-        <span className="text-muted-foreground">{label} </span>
+  const { data } = useLimits(120_000);
+  const { availability } = useLlmStatus();
+  if (!data) return null;
+  const parts = (["claude", "codex", "grok"] as const).flatMap((id) => {
+    const l = data.backends[id];
+    if (!l || l.state === "unknown" || !l.windows.length || availability?.backends?.[id]?.state === "not_installed") return [];
+    const top = l.windows.reduce((a, w) => (w.used > a.used ? w : a));
+    const pct = Math.round(top.used * 100);
+    const tip = `${LABEL[id]}: ` + l.windows.map((w) => `${w.name} ${Math.round(w.used * 100)}% used, resets ${w.resets_at ? fmtDate(w.resets_at) : "unknown"}`).join("; ");
+    return [(
+      <span key={id} title={tip} className="whitespace-nowrap">
+        <span className="text-muted-foreground">{LABEL[id]} </span>
         <span className={cn("num font-medium", pct >= 90 ? "text-coral" : pct >= 70 ? "text-signal" : "text-foreground")}>{pct}%</span>
       </span>
-    );
-  };
-  return <Link href="/usage" className="hidden items-center gap-3 text-[13px] lg:flex" aria-label="Claude plan use">{part("5h", L.five_hour_util, L.five_hour_resets)}{part("7d", L.seven_day_util, L.seven_day_resets)}</Link>;
+    )];
+  });
+  if (!parts.length) return null;
+  return <Link href="/usage" className="hidden items-center gap-3 text-[13px] lg:flex" aria-label="Plan use">{parts}</Link>;
 }
+const LABEL = { claude: "Claude", codex: "Codex", grok: "Grok" } as const;
 
 function HealthBanner() {
   const { data } = useApi<Health>("/api/health", (h) => (h.claude_ok === null || h.whisper_loading ? 3000 : 60_000));

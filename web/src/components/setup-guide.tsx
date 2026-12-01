@@ -7,6 +7,7 @@ import { Tomb } from "@/components/shell/page-header";
 import { removeKey, saveKey, splitModel, useProviders, type ProviderStatus, type Providers } from "@/components/model-picker";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
+import { useLlmStatus } from "@/lib/llm-status";
 import type { Health } from "@/lib/types";
 
 type S = Record<string, string>;
@@ -63,13 +64,16 @@ export function SetupGuide() {
   const health = useApi<Health>("/api/health", (h) => (h.whisper_loading || h.claude_ok === null ? 3000 : false));
   const settings = useApi<S>("/api/settings");
   const prov = useProviders();
+  const llm = useLlmStatus();
   const [busy, setBusy] = useState(false);
   const h = health.data, s = settings.data, p = prov.data;
   if (!h || !s || !p) return null;
 
   const usable = (model: string) => {
     const { provider } = splitModel(model);
-    return provider === "claude" ? h.claude_ok !== false : !!p[provider]?.configured && model.length > provider.length + 1;
+    if (provider === "claude") return h.claude_ok !== false;
+    if (provider === "codex" || provider === "grok") return llm.availability?.backends[provider]?.state === "ready" && model.length > provider.length + 1;
+    return !!p[provider]?.configured && model.length > provider.length + 1;
   };
   const gradingReady = usable(s.model_section) && usable(s.model_holistic);
   const speechReady = h.whisper_loaded;
