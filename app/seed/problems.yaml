@@ -1,0 +1,1582 @@
+# The coding roadmap: 160 problems in 19 phases (core patterns, then practical rounds) plus 5 multi-level builds.
+topics: {hash: Hash map / set, ll: Linked list, stack: Stack, mono: Monotonic stack, queue: Queue / deque, heap: Heap / priority queue, ordered: Sorted
+    set / ordered map, bsearch: Binary search, trie: Trie, prefix: Prefix sums, segtree: Segment tree / Fenwick, intervals: Intervals / sweep
+    line, twoptr: Two pointers, window: Sliding window, tree: Trees, bfs: BFS, dfs: DFS, topo: Topological sort, uf: Union-find, dijkstra: Dijkstra
+    / shortest path, dp: Dynamic programming, backtrack: Backtracking, greedy: Greedy, bits: Bit manipulation, math: Math / combinatorics, parse: Parsing,
+  sim: Simulation, conc: Concurrency}
+phases:
+- {num: 1, track: core, name: 'Arrays, hashing and two pointers', why: The most common patterns in classic rounds. A hash lookup shows up inside
+    about half of all solutions.}
+- {num: 2, track: core, name: Sliding window and binary search, why: Window problems test whether you can hold an invariant. Binary search on
+    the answer is increasingly common at senior levels.}
+- {num: 3, track: core, name: 'Linked lists, stacks and intervals', why: Pointer and ordering problems. Easy to describe and easy to get wrong
+    under time pressure.}
+- {num: 4, track: core, name: Trees, why: Traversal problems appear in a large share of classic rounds. Know the recursive and the iterative version
+    of each.}
+- {num: 5, track: core, name: Graphs, why: 'Grids, dependencies and weighted paths. Senior loops at large companies ask these often.'}
+- {num: 6, track: core, name: Backtracking, why: Generate every option and prune. Interviewers watch how cleanly you structure the recursion.}
+- {num: 7, track: core, name: Dynamic programming, why: 'Say the state in words first, then the transition.'}
+- {num: 8, track: core, name: 'Greedy, math and bits', why: Short problems where the insight is the whole answer. Prove the greedy choice out
+    loud.}
+- {num: 9, track: core, name: Mixed hard problems, why: 'Harder problems that combine two patterns, which a large share of senior-level questions
+    do. Finish the core phases first.'}
+- {num: 10, track: practical, name: Build the primitives, why: Implement the structures you will compose in every later phase. No library collections
+    for the core structure.}
+- {num: 11, track: practical, name: Caches and ordered state, why: Hash map plus a second structure that keeps order. The most common practical-round
+    pattern.}
+- {num: 12, track: practical, name: 'Time, versions and rate limits', why: 'Timestamps, snapshots and expiry. This is the core of the in-memory
+    database OA.'}
+- {num: 13, track: practical, name: Heaps and scheduling, why: 'Priority queues, lazy deletion and event simulation. Dispatch and task-queue rounds
+    live here.'}
+- {num: 14, track: practical, name: 'Tries, strings and parsing', why: 'Prefix lookups, autocomplete and turning text rules into code.'}
+- {num: 15, track: practical, name: Intervals and range queries, why: 'Booking, availability and delivery windows. Ordered maps, sweep lines and
+    segment trees.'}
+- {num: 16, track: practical, name: Trees and graphs, why: 'Hierarchies, dependencies and maps. BFS, DFS, topological sort, union-find and Dijkstra.'}
+- {num: 17, track: practical, name: 'Iterators, streams and windows', why: Wrapping data sources and answering questions about the last N events.}
+- {num: 18, track: practical, name: Multi-level systems, why: 'One domain, with requirements added in levels.'}
+- {num: 19, track: practical, name: Concurrency, why: Staff loops often ask how your class behaves under concurrent callers. Practice the primitives.}
+problems:
+- slug: group-anagrams
+  num: 49
+  title: Group Anagrams
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [hash]
+  note: Key by sorted string or a 26-count tuple. Say which is faster and why.
+- slug: top-k-frequent-elements
+  num: 347
+  title: Top K Frequent Elements
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [hash, heap]
+  note: Heap of size k, then bucket sort for O(n). Know both.
+- slug: product-of-array-except-self
+  num: 238
+  title: Product of Array Except Self
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [prefix]
+  note: Prefix and suffix products without division, then O(1) extra space.
+- slug: longest-consecutive-sequence
+  num: 128
+  title: Longest Consecutive Sequence
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [hash]
+  note: Only start counting from numbers with no predecessor.
+- slug: subarray-sum-equals-k
+  num: 560
+  title: Subarray Sum Equals K
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [prefix, hash]
+  note: Prefix sums with a count map. Explain why a sliding window fails with negatives.
+- slug: 3sum
+  num: 15
+  title: 3Sum
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [twoptr]
+  note: Sort, fix one value, two pointers for the rest. Skip duplicates cleanly.
+- slug: container-with-most-water
+  num: 11
+  title: Container With Most Water
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [twoptr, greedy]
+  note: Move the shorter side. Be ready to argue why that is safe.
+- slug: trapping-rain-water
+  num: 42
+  title: Trapping Rain Water
+  phase: 1
+  difficulty: Hard
+  premium: false
+  tags: [twoptr, mono]
+  note: Two pointers with running maxes, then the monotonic stack version.
+- slug: valid-palindrome-ii
+  num: 680
+  title: Valid Palindrome II
+  phase: 1
+  difficulty: Easy
+  premium: false
+  tags: [twoptr]
+  note: 'One deletion allowed. Follow-up: k deletions.'
+- slug: next-permutation
+  num: 31
+  title: Next Permutation
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [twoptr, math]
+  note: Find the pivot, swap with the next larger value, reverse the suffix.
+- slug: spiral-matrix
+  num: 54
+  title: Spiral Matrix
+  phase: 1
+  difficulty: Medium
+  premium: false
+  tags: [sim]
+  note: Shrinking boundaries. Test single-row and single-column inputs.
+- slug: longest-substring-without-repeating-characters
+  num: 3
+  title: Longest Substring Without Repeating Characters
+  phase: 2
+  difficulty: Medium
+  premium: false
+  tags: [window, hash]
+  note: A last-seen index map lets the left edge jump instead of crawl.
+- slug: longest-repeating-character-replacement
+  num: 424
+  title: Longest Repeating Character Replacement
+  phase: 2
+  difficulty: Medium
+  premium: false
+  tags: [window]
+  note: The window is valid while its length minus the top count is at most k.
+- slug: permutation-in-string
+  num: 567
+  title: Permutation in String
+  phase: 2
+  difficulty: Medium
+  premium: false
+  tags: [window, hash]
+  note: Fixed-size window with a running count difference.
+- slug: minimum-window-substring
+  num: 76
+  title: Minimum Window Substring
+  phase: 2
+  difficulty: Hard
+  premium: false
+  tags: [window, hash]
+  note: Expand to satisfy, shrink to minimize. Track how many characters are satisfied.
+- slug: sliding-window-maximum
+  num: 239
+  title: Sliding Window Maximum
+  phase: 2
+  difficulty: Hard
+  premium: false
+  tags: [window, queue, mono]
+  note: "Toolbox 7 of 13. ArrayDeque as a monotonic deque of indices. Monotonic deque of indexes."
+- slug: search-in-rotated-sorted-array
+  num: 33
+  title: Search in Rotated Sorted Array
+  phase: 2
+  difficulty: Medium
+  premium: false
+  tags: [bsearch]
+  note: Decide which half is sorted, then which half holds the target.
+- slug: find-minimum-in-rotated-sorted-array
+  num: 153
+  title: Find Minimum in Rotated Sorted Array
+  phase: 2
+  difficulty: Medium
+  premium: false
+  tags: [bsearch]
+  note: Compare the middle with the right end.
+- slug: median-of-two-sorted-arrays
+  num: 4
+  title: Median of Two Sorted Arrays
+  phase: 2
+  difficulty: Hard
+  premium: false
+  tags: [bsearch]
+  note: Binary search the partition point of the shorter array.
+- slug: split-array-largest-sum
+  num: 410
+  title: Split Array Largest Sum
+  phase: 2
+  difficulty: Hard
+  premium: false
+  tags: [bsearch, greedy]
+  note: Binary search on the answer with a greedy feasibility check. Same shape as 875.
+- slug: reverse-linked-list
+  num: 206
+  title: Reverse Linked List
+  phase: 3
+  difficulty: Easy
+  premium: false
+  tags: [ll]
+  note: Iterative and recursive. You will reuse this inside harder problems.
+- slug: reorder-list
+  num: 143
+  title: Reorder List
+  phase: 3
+  difficulty: Medium
+  premium: false
+  tags: [ll, twoptr]
+  note: Find the middle, reverse the second half, merge the two halves.
+- slug: copy-list-with-random-pointer
+  num: 138
+  title: Copy List with Random Pointer
+  phase: 3
+  difficulty: Medium
+  premium: false
+  tags: [ll, hash]
+  note: Hash map first, then the interleaving trick for O(1) extra space.
+- slug: merge-k-sorted-lists
+  num: 23
+  title: Merge k Sorted Lists
+  phase: 3
+  difficulty: Hard
+  premium: false
+  tags: [ll, heap]
+  note: Heap of list heads, then divide and conquer. Compare the complexities.
+- slug: reverse-nodes-in-k-group
+  num: 25
+  title: Reverse Nodes in k-Group
+  phase: 3
+  difficulty: Hard
+  premium: false
+  tags: [ll]
+  note: Reverse in groups behind a dummy head. Leave a short tail as it is.
+- slug: valid-parentheses
+  num: 20
+  title: Valid Parentheses
+  phase: 3
+  difficulty: Easy
+  premium: false
+  tags: [stack, parse]
+  note: Stack of expected closers. A warm-up for the calculator problems.
+- slug: daily-temperatures
+  num: 739
+  title: Daily Temperatures
+  phase: 3
+  difficulty: Medium
+  premium: false
+  tags: [mono, stack]
+  note: Monotonic stack of indexes waiting for a warmer day.
+- slug: merge-intervals
+  num: 56
+  title: Merge Intervals
+  phase: 3
+  difficulty: Medium
+  premium: false
+  tags: [intervals]
+  note: Sort by start and merge. The base for every interval problem.
+- slug: insert-interval
+  num: 57
+  title: Insert Interval
+  phase: 3
+  difficulty: Medium
+  premium: false
+  tags: [intervals]
+  note: 'One pass in three parts: before, overlapping, after.'
+- slug: non-overlapping-intervals
+  num: 435
+  title: Non-overlapping Intervals
+  phase: 3
+  difficulty: Medium
+  premium: false
+  tags: [intervals, greedy]
+  note: Sort by end and keep the earliest finishers.
+- slug: meeting-rooms-ii
+  num: 253
+  title: Meeting Rooms II
+  phase: 3
+  difficulty: Medium
+  premium: true
+  tags: [intervals, heap]
+  note: Min-heap of end times, or a sweep over sorted starts and ends.
+- slug: binary-tree-level-order-traversal
+  num: 102
+  title: Binary Tree Level Order Traversal
+  phase: 4
+  difficulty: Medium
+  premium: false
+  tags: [tree, bfs]
+  note: Queue with a level-size loop. The template for every level problem.
+- slug: binary-tree-right-side-view
+  num: 199
+  title: Binary Tree Right Side View
+  phase: 4
+  difficulty: Medium
+  premium: false
+  tags: [tree, bfs]
+  note: Last node of each level, or DFS visiting the right child first.
+- slug: validate-binary-search-tree
+  num: 98
+  title: Validate Binary Search Tree
+  phase: 4
+  difficulty: Medium
+  premium: false
+  tags: [tree, dfs]
+  note: Pass bounds down. An inorder walk must be strictly increasing.
+- slug: kth-smallest-element-in-a-bst
+  num: 230
+  title: Kth Smallest Element in a BST
+  phase: 4
+  difficulty: Medium
+  premium: false
+  tags: [tree, stack]
+  note: 'Iterative inorder. Follow-up: frequent inserts, so keep subtree sizes.'
+- slug: lowest-common-ancestor-of-a-binary-tree
+  num: 236
+  title: Lowest Common Ancestor of a Binary Tree
+  phase: 4
+  difficulty: Medium
+  premium: false
+  tags: [tree, dfs]
+  note: 'Return what each side found. Follow-up: one node may be missing.'
+- slug: construct-binary-tree-from-preorder-and-inorder-traversal
+  num: 105
+  title: Construct Binary Tree from Preorder and Inorder Traversal
+  phase: 4
+  difficulty: Medium
+  premium: false
+  tags: [tree, hash]
+  note: A map of inorder positions avoids O(n²).
+- slug: serialize-and-deserialize-binary-tree
+  num: 297
+  title: Serialize and Deserialize Binary Tree
+  phase: 4
+  difficulty: Hard
+  premium: false
+  tags: [tree, bfs, parse]
+  note: Preorder with null markers. Write both directions and round-trip test them.
+- slug: vertical-order-traversal-of-a-binary-tree
+  num: 987
+  title: Vertical Order Traversal of a Binary Tree
+  phase: 4
+  difficulty: Hard
+  premium: false
+  tags: [tree, bfs, ordered]
+  note: Sort by column, then row, then value.
+- slug: number-of-islands
+  num: 200
+  title: Number of Islands
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [bfs, dfs]
+  note: 'Flood fill. Follow-up: land added one cell at a time, which needs union-find.'
+- slug: clone-graph
+  num: 133
+  title: Clone Graph
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [bfs, hash]
+  note: Map each old node to its clone before visiting neighbors.
+- slug: rotting-oranges
+  num: 994
+  title: Rotting Oranges
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [bfs]
+  note: Multi-source BFS that counts minutes by level.
+- slug: pacific-atlantic-water-flow
+  num: 417
+  title: Pacific Atlantic Water Flow
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [dfs, bfs]
+  note: Search inward from each ocean and intersect the results.
+- slug: word-ladder
+  num: 127
+  title: Word Ladder
+  phase: 5
+  difficulty: Hard
+  premium: false
+  tags: [bfs, hash]
+  note: BFS over words using wildcard buckets. Mention bidirectional BFS.
+- slug: network-delay-time
+  num: 743
+  title: Network Delay Time
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [dijkstra, heap]
+  note: "Toolbox 11 of 13. Dijkstra with a PriorityQueue of (distance, node). Plain Dijkstra. Be able to write it from memory in under ten minutes."
+- slug: cheapest-flights-within-k-stops
+  num: 787
+  title: Cheapest Flights Within K Stops
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [dijkstra, dp]
+  note: Bellman-Ford limited to k+1 rounds, or Dijkstra with stop counts.
+- slug: redundant-connection
+  num: 684
+  title: Redundant Connection
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [uf]
+  note: "Toolbox 9 of 13. Union-find: merge components and detect an edge inside one. Union-find: the first edge that joins an already joined pair."
+- slug: alien-dictionary
+  num: 269
+  title: Alien Dictionary
+  phase: 5
+  difficulty: Hard
+  premium: true
+  tags: [topo, hash]
+  note: Build edges from adjacent words, then sort topologically. Catch the invalid prefix case.
+- slug: min-cost-to-connect-all-points
+  num: 1584
+  title: Min Cost to Connect All Points
+  phase: 5
+  difficulty: Medium
+  premium: false
+  tags: [uf, greedy, heap]
+  note: Minimum spanning tree with Kruskal or Prim.
+- slug: subsets
+  num: 78
+  title: Subsets
+  phase: 6
+  difficulty: Medium
+  premium: false
+  tags: [backtrack, bits]
+  note: Recursive and bitmask versions.
+- slug: permutations
+  num: 46
+  title: Permutations
+  phase: 6
+  difficulty: Medium
+  premium: false
+  tags: [backtrack]
+  note: 'Swap in place or track used values. Follow-up: duplicates (LC 47).'
+- slug: combination-sum
+  num: 39
+  title: Combination Sum
+  phase: 6
+  difficulty: Medium
+  premium: false
+  tags: [backtrack]
+  note: Reuse is allowed, so recurse on the same index.
+- slug: generate-parentheses
+  num: 22
+  title: Generate Parentheses
+  phase: 6
+  difficulty: Medium
+  premium: false
+  tags: [backtrack]
+  note: Track open and close counts.
+- slug: word-search
+  num: 79
+  title: Word Search
+  phase: 6
+  difficulty: Medium
+  premium: false
+  tags: [backtrack, dfs]
+  note: 'Mark visited in place and restore on return. Follow-up: many words (LC 212).'
+- slug: palindrome-partitioning
+  num: 131
+  title: Palindrome Partitioning
+  phase: 6
+  difficulty: Medium
+  premium: false
+  tags: [backtrack, dp]
+  note: Precompute a palindrome table to speed up the checks.
+- slug: n-queens
+  num: 51
+  title: N-Queens
+  phase: 6
+  difficulty: Hard
+  premium: false
+  tags: [backtrack]
+  note: Sets for columns and both diagonals.
+- slug: house-robber
+  num: 198
+  title: House Robber
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp]
+  note: 'Two variables. Follow-up: houses in a circle (LC 213).'
+- slug: coin-change
+  num: 322
+  title: Coin Change
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp]
+  note: Unbounded knapsack. Explain why greedy fails.
+- slug: longest-increasing-subsequence
+  num: 300
+  title: Longest Increasing Subsequence
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp, bsearch]
+  note: O(n²) DP, then patience sorting in O(n log n).
+- slug: word-break
+  num: 139
+  title: Word Break
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp, hash]
+  note: dp[i] means the prefix of length i can be split.
+- slug: decode-ways
+  num: 91
+  title: Decode Ways
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp]
+  note: One- and two-digit steps. Zeros are the trap.
+- slug: longest-palindromic-substring
+  num: 5
+  title: Longest Palindromic Substring
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp, twoptr]
+  note: Expand around centers. Mention the DP table and its cost.
+- slug: longest-common-subsequence
+  num: 1143
+  title: Longest Common Subsequence
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp]
+  note: The 2D template for comparing two sequences.
+- slug: edit-distance
+  num: 72
+  title: Edit Distance
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp]
+  note: Insert, delete and replace as three neighbors in the table.
+- slug: partition-equal-subset-sum
+  num: 416
+  title: Partition Equal Subset Sum
+  phase: 7
+  difficulty: Medium
+  premium: false
+  tags: [dp]
+  note: 0/1 knapsack on half the sum, with a 1D array walked backwards.
+- slug: jump-game
+  num: 55
+  title: Jump Game
+  phase: 8
+  difficulty: Medium
+  premium: false
+  tags: [greedy]
+  note: Track the farthest reachable index.
+- slug: gas-station
+  num: 134
+  title: Gas Station
+  phase: 8
+  difficulty: Medium
+  premium: false
+  tags: [greedy]
+  note: If the total is non-negative, start right after the lowest point.
+- slug: partition-labels
+  num: 763
+  title: Partition Labels
+  phase: 8
+  difficulty: Medium
+  premium: false
+  tags: [greedy, hash]
+  note: The last occurrence of each letter decides where to cut.
+- slug: task-scheduler
+  num: 621
+  title: Task Scheduler
+  phase: 8
+  difficulty: Medium
+  premium: false
+  tags: [greedy, heap]
+  note: Counting formula, or simulate with a heap and a cooldown queue.
+- slug: single-number
+  num: 136
+  title: Single Number
+  phase: 8
+  difficulty: Easy
+  premium: false
+  tags: [bits]
+  note: 'XOR everything. Follow-up: every other number appears three times.'
+- slug: powx-n
+  num: 50
+  title: Pow(x, n)
+  phase: 8
+  difficulty: Medium
+  premium: false
+  tags: [math]
+  note: Fast exponentiation. Handle negative n and overflow.
+- slug: koko-eating-bananas
+  num: 875
+  title: Koko Eating Bananas
+  phase: 9
+  difficulty: Medium
+  premium: false
+  tags: [bsearch]
+  note: Binary search on the answer. A common phone-screen problem.
+- slug: maximum-profit-in-job-scheduling
+  num: 1235
+  title: Maximum Profit in Job Scheduling
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [dp, bsearch]
+  note: 'Weighted interval scheduling: sort by end, binary search the last compatible job.'
+- slug: count-all-valid-pickup-and-delivery-options
+  num: 1359
+  title: Count All Valid Pickup and Delivery Options
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [math, dp]
+  note: Combinatorics with modular arithmetic.
+- slug: longest-increasing-path-in-a-matrix
+  num: 329
+  title: Longest Increasing Path in a Matrix
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [dfs, dp]
+  note: DFS with memoization.
+- slug: binary-tree-maximum-path-sum
+  num: 124
+  title: Binary Tree Maximum Path Sum
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [tree, dp]
+  note: Tree DP returning one value and tracking another.
+- slug: largest-rectangle-in-histogram
+  num: 84
+  title: Largest Rectangle in Histogram
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [mono, stack]
+  note: The canonical monotonic stack problem.
+- slug: most-profit-assigning-work
+  num: 826
+  title: Most Profit Assigning Work
+  phase: 9
+  difficulty: Medium
+  premium: false
+  tags: [greedy, twoptr]
+  note: Sort both sides and sweep.
+- slug: next-greater-element-iii
+  num: 556
+  title: Next Greater Element III
+  phase: 9
+  difficulty: Medium
+  premium: false
+  tags: [math, twoptr]
+  note: Next permutation on digits, with overflow handling.
+- slug: making-a-large-island
+  num: 827
+  title: Making A Large Island
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [dfs, uf]
+  note: Label components, then test each flip.
+- slug: fancy-sequence
+  num: 1622
+  title: Fancy Sequence
+  phase: 9
+  difficulty: Hard
+  premium: false
+  tags: [math]
+  note: Lazy affine transforms with a modular inverse.
+- slug: design-hashmap
+  num: 706
+  title: Design HashMap
+  phase: 10
+  difficulty: Easy
+  premium: false
+  tags: [hash, ll]
+  note: Add resizing at a 0.75 load factor and explain your collision strategy.
+- slug: design-linked-list
+  num: 707
+  title: Design Linked List
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [ll]
+  note: Use sentinel head and tail nodes. You will reuse this list for the LRU cache.
+- slug: min-stack
+  num: 155
+  title: Min Stack
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [stack]
+  note: 'Follow-up: add getMax, then popMax.'
+- slug: design-circular-queue
+  num: 622
+  title: Design Circular Queue
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [queue]
+  note: Ring buffer with head index and count. This becomes your hit counter later.
+- slug: design-circular-deque
+  num: 641
+  title: Design Circular Deque
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [queue]
+  note: Extend your 622 class instead of starting over.
+- slug: design-front-middle-back-queue
+  num: 1670
+  title: Design Front Middle Back Queue
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [queue, ll]
+  note: Two deques kept balanced. State the size invariant before coding.
+- slug: insert-delete-getrandom-o1
+  num: 380
+  title: Insert Delete GetRandom O(1)
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [hash]
+  note: 'Swap-with-last removal. Follow-up: allow duplicates (LC 381).'
+- slug: design-a-stack-with-increment-operation
+  num: 1381
+  title: Design a Stack With Increment Operation
+  phase: 10
+  difficulty: Medium
+  premium: false
+  tags: [stack, prefix]
+  note: Lazy increments make every op O(1). Same idea as lazy propagation.
+- slug: ordered-toolbox
+  title: Java Toolbox
+  phase: 11
+  difficulty: Medium
+  premium: false
+  tags: [hash, ordered, heap, queue]
+  note: "A drill, not a puzzle. Every method forces one call you need in the hard cache, interval and scheduling problems: LinkedHashSet/LinkedHashMap order, TreeMap/TreeSet navigation, PriorityQueue with lazy deletion, ArrayDeque as a monotonic window, and a TreeMap used as a sorted multiset and an interval map. Use the JDK collections; do not hand-build the structures."
+  levels:
+  - {text: "Insertion order (LinkedHashSet, LinkedHashMap). OrderedToolbox(int window) takes a window size used only at level 3 (1 <= window <= 1000). Visit tracker: visit(int id) records a visit, a repeated id moves to the most recent position; recent(int n) returns up to n most recent distinct ids, newest first (n <= 0 gives an empty list); oldest() returns the least recently visited id or -1; forget(int id) removes an id and returns true if it was present. Tags: tag(String name, int value) stores a value (values are non-negative) and overwriting an existing name keeps its original position; untag(String name) removes it and returns true if present (tagging it again later puts it at the end); tags() returns the names in order of first insertion; tagValue(String name) returns the value or -1. Ids are 0..10^6; names are short lowercase strings.", staff: false}
+  - {text: "Sorted order (TreeMap, TreeSet navigation). A timeline of readings keyed by time. record(int time, int value) stores a reading, overwriting the same time; valueAt(int time) returns the value of the latest reading at or before time, or -1; nextTime(int time) returns the smallest recorded time strictly after time, or -1; previousTime(int time) returns the largest recorded time strictly before time, or -1; closest(int time) returns the recorded time nearest to time (the earlier one on a tie) or -1 if empty; between(int from, int to) returns the recorded times in [from, to] ascending (empty if from > to); latest(int n) returns the n largest recorded times in descending order (n <= 0 gives an empty list); dropBefore(int time) removes every reading with time < time and returns how many were removed; pollEarliest() removes the earliest reading and returns its value or -1 if empty; count() returns the number of readings. Times and values are non-negative.", staff: false}
+  - {text: "Priority queue and deque. Task queue: submit(int taskId, int priority) adds a task, or if taskId is already pending replaces its priority; popNext() removes and returns the pending taskId with the highest priority, ties broken by the smaller taskId, or -1 if none; cancel(int taskId) removes a pending task and returns true if it was pending; pending() returns the number of pending tasks. Sliding window over a stream: push(int x) appends a value (values are non-negative); windowMax() and windowMin() return the maximum and minimum of the last `window` pushed values (all of them if fewer have been pushed), or -1 if nothing has been pushed. Each operation must be O(log n) or better amortized; a task re-submitted with a new priority must never be returned with its old one.", staff: false}
+  - {text: "Combine the structures (TreeMap as an interval map and as a sorted multiset). Bookings are half-open intervals [start, end): book(int start, int end) stores the interval and returns true if start < end and it overlaps no existing booking, otherwise returns false and changes nothing; cancelBooking(int start) removes the booking that starts at start and returns true if there was one; nextFreeStart(int from, int length) returns the earliest t >= from such that [t, t+length) overlaps no booking (length >= 1). Multiset of numbers: addNumber(int x) adds one occurrence; removeNumber(int x) removes one occurrence and returns true if x was present; floorNumber(int x) returns the largest stored number <= x or -1; ceilingNumber(int x) returns the smallest stored number >= x or -1; countNumbers(int lo, int hi) returns how many stored occurrences (counting duplicates) lie in [lo, hi]. Numbers and times are non-negative; at most 200000 operations in total.", staff: true}
+- slug: lru-cache
+  num: 146
+  title: LRU Cache
+  phase: 11
+  difficulty: Medium
+  premium: false
+  tags: [hash, ll]
+  note: "Toolbox 1 of 13. LinkedHashSet and LinkedHashMap: keep keys in recency order. Use your own doubly linked list. Follow-ups: per-key TTL, an eviction callback."
+  levels:
+  - {text: "LRUCache(capacity) with get(key) and put(key, value), both O(1), using your own doubly linked list.", staff: false}
+  - {text: "Per-key TTL on an explicit clock: put(key, value, ttl) and advance(ms). An expired entry behaves as missing on get and does not count toward capacity; at capacity, drop expired entries before evicting the least recently used one.", staff: false}
+  - {text: "Eviction listener: every removal for capacity or expiry is reported in order; drainEvictions() returns them as \"key:reason\" (reason capacity or expired) and clears the log.", staff: false}
+  - {text: "Metrics: stats() returns hits, misses, evictions and current size. Then explain how you would make the cache safe for concurrent callers (a get also writes the list, so a single lock first, then striping by key with per-segment LRU).", staff: true}
+- slug: lfu-cache
+  num: 460
+  title: LFU Cache
+  phase: 11
+  difficulty: Hard
+  premium: false
+  tags: [hash, ll]
+  note: Frequency buckets of LRU lists. Build on 146 and keep its tests passing.
+  levels:
+  - {text: "LFUCache(capacity) with get and put in O(1); ties on frequency evict the least recently used key.", staff: false}
+  - {text: "topK(k): the k most frequently used keys, highest frequency first, ties by most recent use, without scanning every key.", staff: false}
+  - {text: "Aging: decay() halves every key's frequency (rounding down, minimum 1) so keys that were hot long ago can be evicted. Keep get and put O(1); state the cost of decay.", staff: true}
+- slug: all-oone-data-structure
+  num: 432
+  title: All O`one Data Structure
+  phase: 11
+  difficulty: Hard
+  premium: false
+  tags: [hash, ll]
+  note: Bucket list keyed by count, the same shape as LFU.
+- slug: stock-price-fluctuation
+  num: 2034
+  title: Stock Price Fluctuation
+  phase: 11
+  difficulty: Medium
+  premium: false
+  tags: [hash, heap]
+  note: "Toolbox 4 of 13. TreeMap as a sorted multiset: add, remove and read the min and max. Corrections to old timestamps. Practice lazy deletion in two heaps."
+- slug: design-a-food-rating-system
+  num: 2353
+  title: Design a Food Rating System
+  phase: 11
+  difficulty: Medium
+  premium: false
+  tags: [hash, ordered, heap]
+  note: "Toolbox 5 of 13. TreeSet with a comparator: remove, change and re-add an item. Re-rating changes rank. Compare a sorted set per cuisine with a heap plus stale-entry checks."
+- slug: design-movie-rental-system
+  num: 1912
+  title: Design Movie Rental System
+  phase: 11
+  difficulty: Hard
+  premium: false
+  tags: [hash, ordered]
+  note: Several indexes over one set of records. Keep them consistent on every write.
+- slug: design-a-leaderboard
+  num: 1244
+  title: Design A Leaderboard
+  phase: 11
+  difficulty: Medium
+  premium: true
+  tags: [hash, ordered, heap]
+  note: top(K) under frequent updates. Discuss heap versus sorted map.
+- slug: time-based-key-value-store
+  num: 981
+  title: Time Based Key-Value Store
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [hash, bsearch]
+  note: "Toolbox 2 of 13. TreeMap: floorEntry for the latest value at or before a time. A key-value store in miniature. Add delete and TTL next."
+  levels:
+  - {text: "TimeMap with set(key, value, timestamp) and get(key, timestamp) returning the value with the largest timestamp at or before it.", staff: false}
+  - {text: "delete(key, timestamp) writes a tombstone: get at or after it returns \"\" until a later set.", staff: false}
+  - {text: "history(key, from, to): every value set in [from, to], oldest first.", staff: false}
+  - {text: "compact(key, before): drop versions that no get at a timestamp >= before can return, and keep every such get's answer unchanged. Explain the memory bound this gives.", staff: true}
+- slug: snapshot-array
+  num: 1146
+  title: Snapshot Array
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [bsearch, hash]
+  note: Per-index version lists. This is the backup and restore level.
+- slug: online-election
+  num: 911
+  title: Online Election
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [bsearch, prefix]
+  note: Precompute the leader at each time, then binary search queries.
+- slug: design-hit-counter
+  num: 362
+  title: Design Hit Counter
+  phase: 12
+  difficulty: Medium
+  premium: true
+  tags: [queue, window]
+  note: 'Follow-ups: out-of-order timestamps, concurrent hits, bounded memory.'
+  levels:
+  - {text: "HitCounter with hit(timestamp) and getHits(timestamp) over the past 300 seconds.", staff: false}
+  - {text: "getHitsInWindow(timestamp, seconds) for any window up to 300 seconds.", staff: false}
+  - {text: "Per user: hitBy(user, timestamp) and getHitsBy(user, timestamp). Use constant memory per active second (a ring of buckets), not one entry per hit, so bursts of millions of hits are cheap.", staff: true}
+- slug: logger-rate-limiter
+  num: 359
+  title: Logger Rate Limiter
+  phase: 12
+  difficulty: Easy
+  premium: true
+  tags: [hash, window]
+  note: 'Follow-up: evict old keys so memory stays bounded.'
+  levels:
+  - {text: "shouldPrintMessage(timestamp, message): a message prints at most once every 10 seconds.", staff: false}
+  - {text: "setWindow(message, seconds): per-message windows; messages without one keep the 10-second default.", staff: false}
+  - {text: "Quota instead of a single print: setQuota(n, seconds) allows up to n prints of the same message in any sliding window of that length.", staff: false}
+  - {text: "Bounded memory: cleanup(timestamp) removes state that can no longer affect any answer, and size() reports how many messages are tracked.", staff: true}
+- slug: token-bucket-rate-limiter
+  title: Token Bucket Rate Limiter
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [hash, sim]
+  note: "A classic prompt. Say the invariant out loud: tokens never exceed capacity, and refill is computed lazily from elapsed time on each call, never by a timer. Keep fractional tokens (carry the remainder) so no refill is lost."
+  levels:
+  - {text: "TokenBucketLimiter(int capacity, int refillPerSecond): the bucket starts full. allow(long timestampMs) refills first (tokens accrue continuously at refillPerSecond, fractions are kept, the total never exceeds capacity), then takes one token and returns true, or returns false if less than one whole token is available. Timestamps never decrease.", staff: false}
+  - {text: "Per-key buckets: allow(String key, long timestampMs) gives every key its own bucket with the same capacity and rate, created full on first use. allowN(String key, int n, long timestampMs) takes n tokens all or nothing (n <= 0 returns true and changes nothing; n > capacity returns false).", staff: false}
+  - {text: "Per-key overrides and retry hints: setLimit(String key, int capacity, int refillPerSecond) changes one key from now on (its current tokens are kept but clamped to the new capacity; a key never used starts full at the new capacity). retryAfterMs(String key, int n, long timestampMs) returns how many whole milliseconds, rounded up, until n tokens would be available if nothing else is taken (0 if they already are, -1 if n exceeds the key's capacity). It does not consume tokens.", staff: false}
+  - {text: "Bounded memory and hostile input: cleanup(long timestampMs) removes every key whose bucket would be full at that time and has the default limits (a full default bucket is indistinguishable from a new one); size() returns how many keys are tracked. Timestamps for one key may arrive slightly out of order: an earlier timestamp than the key's latest refill time refills nothing and never moves time backwards. Capacity and rate go up to 10^9 and timestamps up to 10^15, so avoid overflow in the refill arithmetic.", staff: true}
+- slug: retry-with-backoff
+  title: Retry with Exponential Backoff
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [sim, math]
+  note: "Retries are a common practical-round topic. No real sleeping: everything is computed from numbers. Watch overflow when doubling, and say why jitter exists (a thundering herd of clients retrying in lockstep)."
+  levels:
+  - {text: "RetryPolicy(int maxAttempts, long baseDelayMs, long maxDelayMs). delayBeforeAttempt(int attempt) is the wait before that attempt (attempts count from 1): attempt 1 waits 0; attempt k >= 2 waits min(maxDelayMs, baseDelayMs * 2^(k-2)); an attempt above maxAttempts returns -1. The doubling must not overflow even for attempt 100.", staff: false}
+  - {text: "Jitter: delayBeforeAttempt(int attempt, String mode, int r), where r is a random number in permille (0..999) supplied by the caller so results are deterministic. Let cap be the level-1 delay. mode none returns cap; mode full returns cap * r / 1000 (integer floor); mode equal returns half + (cap - half) * r / 1000 with half = cap / 2 (floor). Attempt 1 and attempts above maxAttempts behave as before.", staff: false}
+  - {text: "Running a call: a status is retryable if it is 408, 429, 500, 502, 503 or 504; 200 to 299 is success; any other status is final. totalWait(int[] statuses, int[] hints) and finalStatus(int[] statuses, int[] hints) simulate one call: statuses[i] is the response of attempt i+1 (there are always at least maxAttempts entries); hints[i] is the server's Retry-After in ms after that response, or -1 for none (the array may be shorter than statuses, missing entries mean -1). Before each retry the wait is max(level-1 backoff with mode none, the hint). totalWait is the sum of the waits taken; finalStatus is the status of the last attempt made. setDeadline(long totalMs) stops a call from starting a retry whose wait would push the running total past the deadline (the call ends with the last status). The default is no deadline.", staff: false}
+  - {text: "A shared retry budget against retry storms: setRetryBudget(int capacityUnits) turns on a budget shared by every call on this policy, starting full. Every call deposits 1 unit when it starts (the total never exceeds capacityUnits); every retry costs 10 units and is skipped, ending the call with its last status, if fewer than 10 units are available. Skipped retries do not wait. budgetUnits() returns the current balance. Without setRetryBudget there is no limit.", staff: true}
+- slug: design-authentication-manager
+  num: 1797
+  title: Design Authentication Manager
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [hash]
+  note: Is a token valid at exactly its expiry time? Ask, then encode the answer.
+- slug: design-underground-system
+  num: 1396
+  title: Design Underground System
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [hash]
+  note: Aggregate on write or compute on read. Say which and why.
+- slug: find-median-from-data-stream
+  num: 295
+  title: Find Median from Data Stream
+  phase: 13
+  difficulty: Hard
+  premium: false
+  tags: [heap]
+  note: 'Two heaps. Follow-up: remove arbitrary values (sliding median).'
+  levels:
+  - {text: "MedianFinder with addNum and findMedian.", staff: false}
+  - {text: "removeNum(num) removes one occurrence (returns false if absent) and medians stay correct.", staff: false}
+  - {text: "percentile(p) for p in 1..99 using the nearest-rank method. Say how you would bound memory if all numbers are in [0, 100].", staff: true}
+- slug: seat-reservation-manager
+  num: 1845
+  title: Seat Reservation Manager
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [heap]
+  note: Min-heap of free seats.
+- slug: smallest-number-in-infinite-set
+  num: 2336
+  title: Smallest Number in Infinite Set
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [heap, hash]
+  note: Pointer plus a heap of added-back numbers. Avoid duplicate pushes.
+- slug: design-a-number-container-system
+  num: 2349
+  title: Design a Number Container System
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [hash, heap]
+  note: 'Lazy deletion: validate the heap top against the map before returning.'
+- slug: design-task-manager
+  num: 3408
+  title: Design Task Manager
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [hash, heap]
+  note: "Toolbox 6 of 13. PriorityQueue with lazy deletion: skip stale entries on poll. Edit and remove tasks, then execTop. Lazy deletion again."
+  levels:
+  - {text: "TaskManager with add, edit, rmv and execTop (run and remove the highest-priority task, ties by larger task id).", staff: false}
+  - {text: "execTopForUser(userId): the same, but only among that user's tasks.", staff: false}
+  - {text: "boostUser(userId, delta) adds delta to the priority of every task of that user. Make it cheaper than touching each task (lazy per-user offsets) and explain the cost.", staff: true}
+- slug: single-threaded-cpu
+  num: 1834
+  title: Single-Threaded CPU
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [heap, sim]
+  note: Event simulation over sorted arrivals.
+  levels:
+  - {text: "CpuScheduler(tasks) with getOrder(): the order a single CPU processes tasks (shortest processing time among available, ties by index).", staff: false}
+  - {text: "getOrder(k): the order tasks start when k identical CPUs share the queue (ties in start time by CPU-free time, then index).", staff: false}
+  - {text: "cancel(index) before calling getOrder removes a task; cancelling an unknown index returns false.", staff: true}
+- slug: exam-room
+  num: 855
+  title: Exam Room
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [ordered, heap]
+  note: Seat in the largest gap. Removing a student merges two gaps.
+- slug: design-twitter
+  num: 355
+  title: Design Twitter
+  phase: 13
+  difficulty: Medium
+  premium: false
+  tags: [hash, heap]
+  note: The news feed is a k-way merge of followees' tweets.
+- slug: implement-trie-prefix-tree
+  num: 208
+  title: Implement Trie (Prefix Tree)
+  phase: 14
+  difficulty: Medium
+  premium: false
+  tags: [trie]
+  note: "Toolbox 8 of 13. Trie: insert, search and prefix queries on a tree of characters. Follow-ups: delete, and count words with a prefix."
+- slug: design-add-and-search-words-data-structure
+  num: 211
+  title: Design Add and Search Words Data Structure
+  phase: 14
+  difficulty: Medium
+  premium: false
+  tags: [trie, dfs, backtrack]
+  note: Wildcards turn lookup into backtracking DFS.
+- slug: search-suggestions-system
+  num: 1268
+  title: Search Suggestions System
+  phase: 14
+  difficulty: Medium
+  premium: false
+  tags: [trie, bsearch]
+  note: Solve it with a trie and with sort plus binary search. Compare.
+- slug: design-search-autocomplete-system
+  num: 642
+  title: Design Search Autocomplete System
+  phase: 14
+  difficulty: Hard
+  premium: true
+  tags: [trie, heap]
+  note: Ranked by frequency. The staff version caches the top 3 at each node.
+  levels:
+  - {text: "AutocompleteSystem(sentences, times) with input(c): the top 3 historical sentences for the typed prefix; '#' ends and records the sentence.", staff: false}
+  - {text: "remove(sentence) and addWeight(sentence, delta) change the history immediately.", staff: false}
+  - {text: "Stateless query top(prefix, k) with any k, answered without scanning every sentence under the prefix (keep the top results at each trie node and say what an update costs).", staff: true}
+- slug: map-sum-pairs
+  num: 677
+  title: Map Sum Pairs
+  phase: 14
+  difficulty: Medium
+  premium: false
+  tags: [trie, hash]
+  note: Updating an existing key changes prefix sums. Apply the delta.
+- slug: encode-and-decode-tinyurl
+  num: 535
+  title: Encode and Decode TinyURL
+  phase: 14
+  difficulty: Medium
+  premium: false
+  tags: [hash, math]
+  note: Base62 IDs, collisions, custom aliases.
+- slug: basic-calculator-ii
+  num: 227
+  title: Basic Calculator II
+  phase: 14
+  difficulty: Medium
+  premium: false
+  tags: [stack, parse]
+  note: Then add parentheses (LC 772, Premium).
+- slug: design-a-text-editor
+  num: 2296
+  title: Design a Text Editor
+  phase: 14
+  difficulty: Hard
+  premium: false
+  tags: [stack, ll]
+  note: 'Two stacks around the cursor. Follow-up: undo.'
+  levels:
+  - {text: "TextEditor with addText, deleteText, cursorLeft and cursorRight (the last two return the 10 characters left of the cursor).", staff: false}
+  - {text: "undo() and redo() for addText and deleteText; any new edit clears the redo history.", staff: false}
+  - {text: "copy(k) copies the k characters left of the cursor and paste() inserts the clipboard at the cursor; both are undoable.", staff: true}
+- slug: my-calendar-i
+  num: 729
+  title: My Calendar I
+  phase: 15
+  difficulty: Medium
+  premium: false
+  tags: [intervals, ordered, bsearch]
+  note: "Toolbox 3 of 13. TreeMap: floor and ceiling neighbours of a new interval. Ordered map lookup for the neighbors of a new booking."
+  levels:
+  - {text: "MyCalendar with book(start, end) that rejects any overlap.", staff: false}
+  - {text: "cancel(start, end) removes an exact booking and returns whether one was removed.", staff: false}
+  - {text: "nextFree(from, duration): the earliest start >= from where a booking of that length fits.", staff: true}
+- slug: my-calendar-ii
+  num: 731
+  title: My Calendar II
+  phase: 15
+  difficulty: Medium
+  premium: false
+  tags: [intervals]
+  note: Sweep line over start and end deltas.
+  levels:
+  - {text: "MyCalendarTwo with book(start, end) that rejects any triple booking.", staff: false}
+  - {text: "cancel(start, end) removes an exact booking and returns whether one was removed.", staff: false}
+  - {text: "conflicts(start, end): the bookings that overlap the interval, sorted by start.", staff: true}
+- slug: my-calendar-iii
+  num: 732
+  title: My Calendar III
+  phase: 15
+  difficulty: Hard
+  premium: false
+  tags: [intervals, segtree]
+  note: Sweep line first, then a lazy segment tree.
+  levels:
+  - {text: "MyCalendarThree with book(start, end) returning the maximum k-booking so far.", staff: false}
+  - {text: "maxOverlap(start, end): the maximum number of overlapping bookings at any point inside the interval.", staff: false}
+  - {text: "cancel(start, end) removes an exact booking; later answers reflect the removal.", staff: true}
+- slug: data-stream-as-disjoint-intervals
+  num: 352
+  title: Data Stream as Disjoint Intervals
+  phase: 15
+  difficulty: Hard
+  premium: false
+  tags: [intervals, ordered]
+  note: Merge on insert with an ordered map.
+- slug: range-module
+  num: 715
+  title: Range Module
+  phase: 15
+  difficulty: Hard
+  premium: false
+  tags: [intervals, ordered, segtree]
+  note: Add, remove and query ranges. Split and merge carefully.
+- slug: range-sum-query-mutable
+  num: 307
+  title: Range Sum Query - Mutable
+  phase: 15
+  difficulty: Medium
+  premium: false
+  tags: [segtree, prefix]
+  note: Fenwick tree and segment tree. Know both.
+- slug: design-memory-allocator
+  num: 2502
+  title: Design Memory Allocator
+  phase: 15
+  difficulty: Medium
+  premium: false
+  tags: [sim, intervals]
+  note: 'Linear scan first. Follow-up: free lists keyed by block size.'
+- slug: interval-list-intersections
+  num: 986
+  title: Interval List Intersections
+  phase: 15
+  difficulty: Medium
+  premium: false
+  tags: [twoptr, intervals]
+  note: Two pointers. Frame it as overlapping shift schedules.
+- slug: design-file-system
+  num: 1166
+  title: Design File System
+  phase: 16
+  difficulty: Medium
+  premium: true
+  tags: [trie, hash, tree]
+  note: Path tree with validation of missing parents.
+- slug: throne-inheritance
+  num: 1600
+  title: Throne Inheritance
+  phase: 16
+  difficulty: Medium
+  premium: false
+  tags: [tree, dfs]
+  note: N-ary tree with a preorder walk that skips the dead.
+- slug: operations-on-tree
+  num: 1993
+  title: Operations on Tree
+  phase: 16
+  difficulty: Medium
+  premium: false
+  tags: [tree, dfs, bfs]
+  note: Lock and upgrade checks walk both up and down the tree.
+- slug: course-schedule-ii
+  num: 210
+  title: Course Schedule II
+  phase: 16
+  difficulty: Medium
+  premium: false
+  tags: [topo, bfs]
+  note: "Toolbox 10 of 13. Topological sort: Kahn's algorithm with a queue, and cycle detection. Treat it as job dependencies. Detect and report the cycle."
+  levels:
+  - {text: "CourseScheduler(numCourses, prerequisites) with findOrder(): a valid order to take every course, or an empty array if impossible.", staff: false}
+  - {text: "minSemesters(): the fewest semesters needed if any number of courses can be taken per semester, or -1 if impossible.", staff: false}
+  - {text: "addPrerequisite(course, pre) adds an edge only if it keeps a valid order possible and returns whether it was added.", staff: false}
+  - {text: "findCycle(): when no order exists, return one cycle of courses (the error message a real system would show), else an empty array.", staff: true}
+- slug: find-all-possible-recipes-from-given-supplies
+  num: 2115
+  title: Find All Possible Recipes from Given Supplies
+  phase: 16
+  difficulty: Medium
+  premium: false
+  tags: [topo, hash]
+  note: Topological sort over a menu. Very close to a practical-round prompt.
+  levels:
+  - {text: "RecipeBook(recipes, ingredients, supplies) with findAllRecipes(): every recipe that can be made.", staff: false}
+  - {text: "missingFor(recipe): the smallest sorted set of base supplies that, if added, would make the recipe makeable (empty if already makeable).", staff: false}
+  - {text: "addSupply(item) updates which recipes are makeable incrementally, touching only recipes that depend on the item.", staff: true}
+- slug: accounts-merge
+  num: 721
+  title: Accounts Merge
+  phase: 16
+  difficulty: Medium
+  premium: false
+  tags: [uf, hash]
+  note: 'Union-find with path compression. Follow-up: merges arrive as a stream.'
+  levels:
+  - {text: "AccountBook(accounts) with merge(): accounts that share an email belong to one person; return each person's name and sorted emails.", staff: false}
+  - {text: "addAccount(account) merges incrementally and owner(email) returns the merged account containing it.", staff: false}
+  - {text: "people(): the number of distinct people, kept up to date in near O(1) per addAccount.", staff: true}
+- slug: 01-matrix
+  num: 542
+  title: 01 Matrix
+  phase: 16
+  difficulty: Medium
+  premium: false
+  tags: [bfs]
+  note: Multi-source BFS. Same idea as Walls and Gates (LC 286, Premium).
+- slug: shortest-distance-from-all-buildings
+  num: 317
+  title: Shortest Distance from All Buildings
+  phase: 16
+  difficulty: Hard
+  premium: true
+  tags: [bfs]
+  note: BFS from every building with pruning.
+- slug: design-graph-with-shortest-path-calculator
+  num: 2642
+  title: Design Graph With Shortest Path Calculator
+  phase: 16
+  difficulty: Hard
+  premium: false
+  tags: [dijkstra, heap]
+  note: Dijkstra on a graph that keeps gaining edges.
+  levels:
+  - {text: "Graph(n, edges) with addEdge and shortestPath(from, to).", staff: false}
+  - {text: "removeEdge(from, to) and updateCost(from, to, cost); later shortest paths reflect the change.", staff: false}
+  - {text: "route(from, to): the nodes on one shortest path (the smallest node sequence among ties), empty if unreachable.", staff: true}
+- slug: swim-in-rising-water
+  num: 778
+  title: Swim in Rising Water
+  phase: 16
+  difficulty: Hard
+  premium: false
+  tags: [dijkstra, heap, bsearch, uf]
+  note: Three valid approaches. Explain the tradeoffs.
+- slug: design-snake-game
+  num: 353
+  title: Design Snake Game
+  phase: 16
+  difficulty: Medium
+  premium: true
+  tags: [queue, hash, sim]
+  note: Deque for the body plus a set for collisions.
+  levels:
+  - {text: "SnakeGame(width, height, food) with move(direction) returning the score, or -1 on game over.", staff: false}
+  - {text: "Obstacles: the constructor also takes obstacle cells; moving into one ends the game.", staff: false}
+  - {text: "Wrap mode: a constructor flag makes the snake wrap around the edges instead of dying; keep move O(1).", staff: true}
+- slug: peeking-iterator
+  num: 284
+  title: Peeking Iterator
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [sim]
+  note: Make it generic over any iterator.
+  levels:
+  - {text: "PeekingIterator(nums) with peek, next and hasNext.", staff: false}
+  - {text: "peekAhead(n): the element n positions ahead without consuming anything (null if past the end).", staff: false}
+  - {text: "mark() and reset(): reset returns the iterator to the last mark, buffering only what is needed since it.", staff: true}
+- slug: binary-search-tree-iterator
+  num: 173
+  title: Binary Search Tree Iterator
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [stack, tree]
+  note: Controlled inorder traversal with a stack.
+  levels:
+  - {text: "BSTIterator(root) with next and hasNext in average O(1) and O(h) memory.", staff: false}
+  - {text: "prev and hasPrev to move backwards over values already returned.", staff: false}
+  - {text: "seek(x): the next call to next returns the smallest value >= x, in O(h).", staff: true}
+- slug: flatten-nested-list-iterator
+  num: 341
+  title: Flatten Nested List Iterator
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [stack, dfs]
+  note: Lazy flattening. Don't precompute the whole list.
+  levels:
+  - {text: "NestedIterator(nestedList as a JSON-style string) with next and hasNext.", staff: false}
+  - {text: "depth(): the nesting depth of the integer most recently returned by next (top level is 1).", staff: false}
+  - {text: "peek() returns the next integer without consuming it. Flatten lazily: never hold more than the current path of lists in memory, and explain why that matters for deep or huge inputs.", staff: true}
+- slug: rle-iterator
+  num: 900
+  title: RLE Iterator
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [twoptr, sim]
+  note: Pointer into run-length pairs.
+- slug: online-stock-span
+  num: 901
+  title: Online Stock Span
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [mono, stack]
+  note: Monotonic stack of price and span pairs.
+- slug: maximum-frequency-stack
+  num: 895
+  title: Maximum Frequency Stack
+  phase: 17
+  difficulty: Hard
+  premium: false
+  tags: [hash, stack]
+  note: A stack per frequency level.
+- slug: finding-mk-average
+  num: 1825
+  title: Finding MK Average
+  phase: 17
+  difficulty: Hard
+  premium: false
+  tags: [window, ordered, queue]
+  note: Sliding window split across three sorted containers.
+  levels:
+  - {text: "MKAverage(m, k) with addElement and calculateMKAverage.", staff: false}
+  - {text: "calculate(k2): the same average over the last m elements but trimming k2 from each end, for any 2*k2 < m, without rebuilding.", staff: true}
+- slug: product-of-the-last-k-numbers
+  num: 1352
+  title: Product of the Last K Numbers
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [prefix]
+  note: Prefix products that reset on zero.
+- slug: iterator-for-combination
+  num: 1286
+  title: Iterator for Combination
+  phase: 17
+  difficulty: Medium
+  premium: false
+  tags: [backtrack, bits]
+  note: Backtracking or bitmask enumeration, served lazily.
+- slug: simple-bank-system
+  num: 2043
+  title: Simple Bank System
+  phase: 18
+  difficulty: Medium
+  premium: false
+  tags: [hash, sim]
+  note: Level 1 of the bank progression below.
+  levels:
+  - {text: "Bank(balance) with transfer, deposit and withdraw that reject invalid accounts and overdrafts.", staff: false}
+  - {text: "Idempotency: every operation takes a request id; repeating an id returns the first answer without applying it again.", staff: false}
+  - {text: "history(account): the account's successful operations in order, as \"type:amount\".", staff: false}
+  - {text: "reverse(requestId) undoes a successful transfer if both balances allow it and returns whether it did. Explain how you would keep balances consistent under concurrent transfers (lock ordering by account).", staff: true}
+- slug: design-an-atm-machine
+  num: 2241
+  title: Design an ATM Machine
+  phase: 18
+  difficulty: Medium
+  premium: false
+  tags: [greedy, sim]
+  note: Withdraw is all or nothing. Reject without changing state.
+- slug: implement-router
+  num: 3508
+  title: Implement Router
+  phase: 18
+  difficulty: Medium
+  premium: false
+  tags: [queue, hash, bsearch]
+  note: FIFO with dedupe, eviction and a range count.
+- slug: design-spreadsheet
+  num: 3484
+  title: Design Spreadsheet
+  phase: 18
+  difficulty: Medium
+  premium: false
+  tags: [parse, hash]
+  note: 'Follow-up: formulas that reference other formulas. Add a dependency graph and cycle detection.'
+  levels:
+  - {text: "Spreadsheet(rows) with setCell, resetCell and getValue(\"=X+Y\") where X and Y are cells or numbers.", staff: false}
+  - {text: "Cells hold formulas: setFormula(cell, \"=A1+B2+5\"); getCell(cell) returns the current value and dependents update when an input changes.", staff: false}
+  - {text: "Cycles: setFormula returns false and leaves the sheet unchanged if it would create a dependency cycle.", staff: false}
+  - {text: "Ranges: formulas may use SUM(A1:B3). Recalculate only cells downstream of a change, in dependency order, and explain the cost.", staff: true}
+- slug: design-in-memory-file-system
+  num: 588
+  title: Design In-Memory File System
+  phase: 18
+  difficulty: Hard
+  premium: true
+  tags: [trie, tree]
+  note: Level 2 of the file system progression.
+  levels:
+  - {text: "FileSystem with ls, mkdir, addContentToFile and readContentFromFile.", staff: false}
+  - {text: "rm(path) removes a file or a directory recursively; mv(src, dst) moves a file or directory and returns false if dst exists or is inside src.", staff: false}
+  - {text: "du(path) returns the total bytes under a path, and find(path, name) returns every path below it with that name, sorted.", staff: true}
+- slug: design-sql
+  num: 2408
+  title: Design SQL
+  phase: 18
+  difficulty: Medium
+  premium: true
+  tags: [hash]
+  note: 'Follow-ups: select with a where clause, then an index.'
+- slug: design-log-storage-system
+  num: 635
+  title: Design Log Storage System
+  phase: 18
+  difficulty: Medium
+  premium: true
+  tags: [parse, bsearch]
+  note: Timestamp truncation by granularity, then range queries.
+- slug: design-bitset
+  num: 2166
+  title: Design Bitset
+  phase: 18
+  difficulty: Medium
+  premium: false
+  tags: [bits]
+  note: Make flip O(1) with a lazy flag.
+- slug: thread-safe-counter
+  title: Thread-Safe Counter
+  phase: 19
+  difficulty: Easy
+  premium: false
+  tags: [conc]
+  note: "Primer 1 of 6. Race conditions and atomicity: why count++ loses updates, synchronized vs AtomicInteger, compare-and-set. The judge calls methods one at a time, so correctness under threads is what you reason about and what the review checks: say what makes each method atomic."
+  levels:
+  - {text: "Counter() with increment() and get(). Must stay correct when many threads call increment() at once (use synchronized or AtomicInteger, and be ready to explain why a plain count++ loses updates).", staff: false}
+  - {text: "Add incrementAndGet(), getAndIncrement(), addAndGet(int delta) and reset() (returns the old value and sets 0). Each is one atomic step.", staff: false}
+  - {text: "compareAndSet(int expected, int update): sets the value and returns true only if the current value equals expected, otherwise returns false and changes nothing. incrementIfBelow(int limit): adds one and returns true only if the value is below limit. The check and the update must be one atomic step (check-then-act race).", staff: false}
+  - {text: "getAndMax(int x): sets the value to max(value, x) and returns the old value, built as a compare-and-set retry loop with no synchronized. Then say when CAS beats a lock (low contention), when it does not (high contention, spinning), and what LongAdder does about it.", staff: true}
+- slug: countdown-latch
+  title: Countdown Latch
+  phase: 19
+  difficulty: Easy
+  premium: false
+  tags: [conc]
+  note: "Primer 2 of 6. Waiting for a condition, then waking everyone. Build CountDownLatch and CyclicBarrier from a counter. Blocking is modelled: a thread that would wait is put in a FIFO list of names and the call that releases it returns those names."
+  levels:
+  - {text: "Latch(int count) (count >= 0) with countDown(), which lowers the count but never below 0, and getCount().", staff: false}
+  - {text: "tryAwait(): the non-blocking form of await(). Returns true if the count is 0, otherwise false. Once the count reaches 0 the latch stays open forever.", staff: false}
+  - {text: "waitFor(String thread): returns true if the latch is open, otherwise adds the thread to a FIFO waiting list and returns false. countDown() now returns the list of waiting thread names released by that call, in arrival order: non-empty only on the call that brings the count to 0. Be ready to say why the wake-up must wake every waiter (notifyAll or signalAll), not one.", staff: false}
+  - {text: "Make it reusable (a CyclicBarrier). arrive(String thread) counts one arrival toward the original count, returns an empty list until the last arrival, then returns every arrived thread name in arrival order, resets for the next round and increments generation(), which returns the number of completed rounds. Explain why a reusable barrier needs a generation number (a fast thread must not be released by the previous round).", staff: true}
+- slug: counting-semaphore
+  title: Counting Semaphore
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 3 of 6. Permits, FIFO waiters and fairness. The semaphore is the tool behind Print in Order and connection pools. Blocking is modelled with a queue of waiting thread names."
+  levels:
+  - {text: "Semaphore(int permits) (permits >= 0) with tryAcquire() (takes one permit and returns true if one is available, otherwise false), release() (adds one permit, there is no upper limit) and availablePermits().", staff: false}
+  - {text: "tryAcquire(int n) and release(int n), n >= 1: all-or-nothing, a request for more than is available takes nothing. drainPermits() returns the available count and sets it to 0.", staff: false}
+  - {text: "acquire(String thread, int n): returns true if granted at once, otherwise the thread joins a FIFO queue and the call returns false. release(int n) returns the list of thread names it granted, in queue order. Strictly FIFO: if the head of the queue needs more permits than are available, nobody behind it is served, even if they would fit (this prevents starvation of big requests).", staff: false}
+  - {text: "Fairness and cancellation. Semaphore(int permits, boolean fair): when fair is false a tryAcquire may take free permits even if threads are queued (barging); when fair is true tryAcquire fails whenever anyone is queued. cancel(String thread) removes a queued thread (a timeout) and returns the names granted because the head moved (empty if none). Explain the throughput-versus-starvation trade-off.", staff: true}
+- slug: lock-and-condition
+  title: Reentrant Lock and Condition
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 4 of 6. Model what ReentrantLock and Condition do: owner, hold count, a lock queue, await releasing the lock, signal moving a waiter back to the lock queue. This is the mechanism behind wait/notify and the bounded blocking queue. Threads are names; every call says who is calling."
+  levels:
+  - {text: "Monitor with lock(String thread): returns true if the thread now holds the lock (it was free, or the thread already owned it, which adds one to the hold count), otherwise adds the thread to a FIFO lock queue (once only) and returns false. holdCount() returns the owner's hold count (0 if free) and owner() returns the owner's name or an empty string.", staff: false}
+  - {text: "unlock(String thread) returns a String. If the caller is not the owner it returns ILLEGAL (Java throws IllegalMonitorStateException) and changes nothing. Otherwise it lowers the hold count; when the count reaches 0 the lock passes to the head of the lock queue, which becomes owner with hold count 1, and the call returns that thread's name (an empty string if the queue is empty or the lock is still held).", staff: false}
+  - {text: "Condition. await(String thread): ILLEGAL if the caller does not own the lock; otherwise it parks the thread at the end of the condition queue, releases the lock completely (remembering the hold count) and hands it to the head of the lock queue if any. signal(String thread): ILLEGAL if the caller does not own the lock; otherwise it moves the longest-waiting condition thread to the end of the lock queue (it does not run yet) and returns its name, or an empty string if none. When a moved thread later gets the lock it gets its saved hold count back. lockQueue() and conditionQueue() return the names in order.", staff: false}
+  - {text: "signalAll(String thread) moves every condition waiter to the lock queue in order and returns the list. Then explain, from the model, why await sits in a while loop that re-checks the condition and not in an if (a thread moved by signal may find the condition false again by the time it owns the lock), and why signalAll is the safe default when waiters wait for different things.", staff: true}
+- slug: producer-consumer-buffer
+  title: Producer-Consumer Buffer
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 5 of 6. The classic bounded buffer: wait when full, wait when empty, wake the right side. Blocking is modelled with queues of parked producers and consumers; drainWoken() reports who was woken. Try it on the lock-and-condition primer first."
+  levels:
+  - {text: "BoundedBuffer(int capacity) (capacity >= 1), a FIFO of ints with offer(int x) (adds and returns true unless full), poll() (removes and returns the oldest value, or -1 if empty) and size().", staff: false}
+  - {text: "put(String producer, int x): stores x and returns true if there is room, otherwise parks the producer with its value in a FIFO of waiting producers and returns false. Whenever space frees up (by poll or take) the longest-waiting producer's value is appended and that producer is woken. take(String consumer) returns the oldest value, or -1 if the buffer is empty. drainWoken() returns the names woken since the last call, in order, and clears the list.", staff: false}
+  - {text: "Consumers wait too. When take finds the buffer empty it parks the consumer and returns -1. When a value arrives (put or offer) and a consumer is parked, the value goes straight to the longest-waiting consumer (it is not stored) and that consumer is woken. Say which two conditions you need (notFull and notEmpty) and why one lock with two Condition objects wakes fewer threads than a single notifyAll.", staff: false}
+  - {text: "Shutdown. close(): after close, put and offer return false and store nothing; every parked consumer is woken (and reported by drainWoken) and every parked producer is woken and its value discarded. take on a closed buffer that still holds values returns them; once it is empty it returns -1 without parking. Explain the alternatives (a poison pill) and why waiting forever on shutdown is a bug.", staff: true}
+- slug: thread-safe-bank
+  title: Bank Transfers Without Deadlock
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 6 of 6. Fine-grained locks and lock ordering: why transfer(a,b) racing with transfer(b,a) deadlocks and how a global order prevents it. The judge runs one call at a time, so balances are what is tested; the review checks your locking. Next: Print in Order."
+  levels:
+  - {text: "Bank(int accounts) with accounts 0..accounts-1, each starting at 0. deposit(int id, int amount) adds money, withdraw(int id, int amount) returns true and subtracts only if the balance covers it, otherwise false, and balance(int id). Amounts are positive. Give each account its own lock (or make the methods synchronized) so two threads cannot corrupt one balance.", staff: false}
+  - {text: "transfer(int from, int to, int amount): returns false and changes nothing if from has too little, otherwise moves the money and returns true. A transfer to the same account succeeds without change if the balance covers it. No other thread may ever observe the money taken from one account and not yet added to the other.", staff: false}
+  - {text: "Deadlock freedom and consistency. Lock the two accounts in a fixed global order (lower id first), whatever the direction, and say what would happen to transfer(a,b) and transfer(b,a) running together without that. totalBalance() returns the sum over all accounts and must equal deposits minus withdrawals, never showing a transfer half done.", staff: false}
+  - {text: "batchTransfer(int[] from, int[] to, int[] amount): applies the transfers in order as one all-or-nothing unit; if any step would overdraw, nothing changes and it returns false. Lock every account involved in sorted id order, once each. Then compare this with a tryLock-with-timeout approach and with a single global lock (simple, but no parallelism).", staff: true}
+- slug: print-in-order
+  num: 1114
+  title: Print in Order
+  phase: 19
+  difficulty: Easy
+  premium: false
+  tags: [conc]
+  note: "Toolbox 12 of 13. Concurrency basics: make threads run in a fixed order with a latch or semaphore. Events or semaphores to enforce ordering."
+- slug: fizz-buzz-multithreaded
+  num: 1195
+  title: Fizz Buzz Multithreaded
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: Four threads coordinating on one counter.
+- slug: the-dining-philosophers
+  num: 1226
+  title: The Dining Philosophers
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: Deadlock avoidance through lock ordering.
+- slug: design-bounded-blocking-queue
+  num: 1188
+  title: Design Bounded Blocking Queue
+  phase: 19
+  difficulty: Medium
+  premium: true
+  tags: [conc, queue]
+  note: "Toolbox 13 of 13. ReentrantLock and Condition: a blocking queue with a capacity. Condition variables. Then make your LRU cache thread-safe."
+- slug: web-crawler-multithreaded
+  num: 1242
+  title: Web Crawler Multithreaded
+  phase: 19
+  difficulty: Medium
+  premium: true
+  tags: [conc, bfs]
+  note: Concurrent BFS with a shared visited set.
+progressions:
+- slug: build-bank-system
+  id: A
+  title: Bank system
+  base: Start from LC 2043
+  time: 90 min
+  levels:
+  - {text: "Accounts: create, deposit, withdraw, transfer. Reject invalid accounts and overdrafts.", staff: false}
+  - {text: "Transaction history per account, and top N accounts by total outgoing.", staff: false}
+  - {text: "Scheduled payments that execute at a timestamp, plus cancel (process due payments before each operation); then merge two accounts while keeping balances, history and pending payments.", staff: false}
+  - {text: "Multi-currency balances, idempotent transfer IDs, and thread safety.", staff: true}
+- slug: build-in-memory-database
+  id: B
+  title: In-memory database
+  base: Start from LC 981 and 1146
+  time: 90 min
+  levels:
+  - {text: "set, get and delete on (key, field) records, plus scan(key) and scanByPrefix(key, prefix), sorted by field.", staff: false}
+  - {text: "TTL: values written with a lifetime disappear after it at query timestamp t.", staff: false}
+  - {text: "backup(t) and restore(t, backupT), recalculating remaining TTLs.", staff: false}
+  - {text: "Nested transactions with begin, commit and rollback.", staff: true}
+- slug: build-cache-service
+  id: C
+  title: Cache service
+  base: Start from LC 146, then 460
+  time: 60 min
+  levels:
+  - {text: LRU cache with capacity., staff: false}
+  - {text: Switch eviction policy to LFU behind the same interface., staff: false}
+  - {text: Per-key TTL that is checked on read and swept periodically., staff: false}
+  - {text: 'Hit rate and eviction metrics, then make the cache thread-safe.', staff: true}
+- slug: build-file-system
+  id: D
+  title: File system
+  base: Start from LC 1166, then 588
+  time: 90 min
+  levels:
+  - {text: "createPath and get with parent validation, then mkdir, ls, addContentToFile and readContentFromFile.", staff: false}
+  - {text: "File sizes, directory size, and the N largest files under a path.", staff: false}
+  - {text: "Users with storage quotas. Reject writes that exceed the quota.", staff: false}
+  - {text: "Rename and move with locking. Discuss consistency during concurrent moves.", staff: true}
+- slug: build-delivery-dispatch
+  id: E
+  title: Delivery dispatch
+  base: Builds on LC 1834, 3508, 2642, 986
+  time: 90 min
+  levels:
+  - {text: "Order intake queue with duplicate order IDs rejected, then assign the oldest order to the available driver with the earliest free time.", staff: false}
+  - {text: "Estimate ETAs with shortest paths over a road graph.", staff: false}
+  - {text: "Driver pay for a pay period: base pay per delivery plus a rate for time spent on active orders, with overlapping orders counted once.", staff: false}
+  - {text: "Retries when a driver declines, and what changes at 10x order volume.", staff: true}

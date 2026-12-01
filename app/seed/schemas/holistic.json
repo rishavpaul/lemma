@@ -1,0 +1,282 @@
+{
+  "type": "object",
+  "properties": {
+    "overall_score": {
+      "type": "number"
+    },
+    "overall_level": {
+      "type": "string",
+      "enum": [
+        "below_senior",
+        "senior",
+        "staff",
+        "senior_staff_plus"
+      ]
+    },
+    "hire_signal_at_staff": {
+      "type": "string",
+      "enum": [
+        "strong_no",
+        "lean_no",
+        "lean_hire",
+        "strong_hire"
+      ]
+    },
+    "verdict": {
+      "type": "string",
+      "description": "3-5 sentences"
+    },
+    "dimension_scores": {
+      "type": "object",
+      "properties": {
+        "problem_framing": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "estimation": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "data_modeling": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "architecture": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "technical_depth": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "scalability_reliability": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "operational_maturity": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "tradeoff_reasoning": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "communication_drive": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        },
+        "time_management": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "rationale": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "score",
+            "rationale"
+          ]
+        }
+      },
+      "required": [
+        "problem_framing",
+        "estimation",
+        "data_modeling",
+        "architecture",
+        "technical_depth",
+        "scalability_reliability",
+        "operational_maturity",
+        "tradeoff_reasoning",
+        "communication_drive",
+        "time_management"
+      ]
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "drill_for_next_session": {
+      "type": "string",
+      "description": "one concrete behavior"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ]
+      }
+    },
+    "interview_focus": {
+      "type": "object",
+      "description": "What to actually explain in a 60-minute interview for this question. Nobody can cover everything in the feedback, so prioritize.",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "description": "2-3 sentences: the shape of a strong one-hour answer to THIS question and the one thing that decides the interview."
+        },
+        "priorities": {
+          "type": "array",
+          "description": "5-7 items in the order to say them. Minutes sum to about 55.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string"
+              },
+              "minutes": {
+                "type": "number"
+              },
+              "explain": {
+                "type": "string",
+                "description": "1-2 sentences: the specific points to get across, not a generic heading."
+              }
+            },
+            "required": [
+              "topic",
+              "minutes",
+              "explain"
+            ]
+          }
+        },
+        "can_skip": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Things worth knowing but not worth the time: say them in one line or skip."
+        }
+      },
+      "required": [
+        "shape",
+        "priorities",
+        "can_skip"
+      ]
+    }
+  },
+  "required": [
+    "overall_score",
+    "overall_level",
+    "hire_signal_at_staff",
+    "verdict",
+    "dimension_scores",
+    "strengths",
+    "drill_for_next_session",
+    "interview_focus",
+    "sources"
+  ]
+}
