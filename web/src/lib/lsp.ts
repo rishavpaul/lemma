@@ -1,6 +1,7 @@
 import { LSPClient, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
 import type { Extension } from "@codemirror/state";
 import { api } from "@/lib/api";
+import { withImportEdits } from "@/lib/java-imports";
 
 export type LspStatus = "off" | "starting" | "ready" | "unavailable";
 export type LspConnection = { extension: Extension; close: () => void };
@@ -24,17 +25,15 @@ export async function connectLsp(attemptId: number, onStatus: (s: LspStatus, rea
   });
   if (!opened) { onStatus("unavailable", "Could not reach the language server."); return null; }
   const handlers = new Set<(m: string) => void>();
-  ws.onmessage = (e) => handlers.forEach((h) => h(String(e.data)));
+  ws.onmessage = (e) => { const m = withImportEdits(String(e.data)); handlers.forEach((h) => h(m)); };
   ws.onclose = () => onStatus("unavailable", "The language server stopped.");
   const transport: Transport = {
     send: (m) => ws.send(m),
     subscribe: (h) => { handlers.add(h); },
     unsubscribe: (h) => { handlers.delete(h); },
   };
-  // jdtls defers a completion's auto-import edit to `completionItem/resolve`, which @codemirror/lsp-client never calls, so picking
-  // e.g. ReentrantLock would insert the name without its import. Ask for the edit in the first response instead.
-  const initializationOptions = { settings: { java: { completion: { lazyResolveTextEdit: { enabled: false } } } } };
-  const client = new LSPClient({ rootUri: info.rootUri, extensions: languageServerExtensions(), timeout: 10000, initializationOptions }).connect(transport);
+  // The import edit of a picked completion is added to the server's response in `withImportEdits` above.
+  const client = new LSPClient({ rootUri: info.rootUri, extensions: languageServerExtensions(), timeout: 10000 }).connect(transport);
   client.initializing.then(() => onStatus("ready"), () => onStatus("unavailable", "The language server did not start."));
   return { extension: client.plugin(info.fileUri, "java"), close: () => { ws.onclose = null; client.disconnect(); ws.close(); } };
 }

@@ -2,14 +2,18 @@
 import CodeMirror from "@uiw/react-codemirror";
 import { java } from "@codemirror/lang-java";
 import { Decoration, EditorView, GutterMarker, gutter, keymap, type DecorationSet } from "@codemirror/view";
-import { Prec, RangeSet, StateEffect, StateField } from "@codemirror/state";
+import { EditorState, Prec, RangeSet, StateEffect, StateField } from "@codemirror/state";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { connectLsp, type LspConnection, type LspStatus } from "@/lib/lsp";
+import { missingImports } from "@/lib/java-imports";
 import { APPLIED_EVENT, revealComment, reviewField, reviewTheme, scrollToComment, setReview, type InlineReview } from "@/components/code/inline-review";
 import { cn } from "@/lib/utils";
 
 const STATUS_TEXT: Record<LspStatus, string> = { off: "", starting: "Java language server starting...", ready: "Java language server ready", unavailable: "" };
+
+/** One indent level in Java code. Keep in step with INDENT in app/code/generate.py, which formats the starter files. */
+const INDENT = 4;
 
 /** Java editor. Cmd/Ctrl+Enter runs the examples, Cmd/Ctrl+Shift+Enter submits.
  *  With `attemptId` it starts the Java language server on demand (completion, auto-import, live errors, go to definition on Cmd+click or F12);
@@ -156,13 +160,22 @@ export function JavaEditor({ value, onChange, onRun, onSubmit, readOnly, height 
   }, [attemptId, readOnly]);
   // Must be referentially stable: @uiw/react-codemirror reconfigures the whole editor whenever this changes, which closes the
   // Cmd+F panel. Keep this object stable: an inline object is a new value on every render and would close the panel.
-  const basicSetup = useMemo(() => ({ lineNumbers: true, foldGutter: false, highlightActiveLine: !readOnly, indentOnInput: true, bracketMatching: true, closeBrackets: true, autocompletion: !!lsp }), [readOnly, lsp]);
+  const basicSetup = useMemo(() => ({ lineNumbers: true, foldGutter: false, highlightActiveLine: !readOnly, indentOnInput: true, bracketMatching: true, closeBrackets: true, tabSize: INDENT, autocompletion: !!lsp }), [readOnly, lsp]);
   const extensions = useMemo(() => [
     java(),
+    EditorState.tabSize.of(INDENT), // how wide a tab character is; basicSetup.tabSize is what Enter and Tab insert
     Prec.highest(surface),
     ...(debuggable ? [breakpointField, breakpointGutter, execDecorations, debugTheme] : []),
     reviewField, reviewTheme,
     EditorView.lineWrapping,
+    // Pasted code often uses Supplier, ReentrantLock and the like without importing them: add the imports that mean one thing.
+    EditorView.updateListener.of((u) => {
+      if (u.view.state.readOnly || !u.transactions.some((tr) => tr.isUserEvent("input.paste"))) return;
+      setTimeout(() => {
+        const lines = missingImports(u.view.state.doc.toString());
+        if (lines.length) u.view.dispatch({ changes: { from: 0, insert: lines.join("\n") + "\n" }, userEvent: "input.import" });
+      });
+    }),
     ...(lsp ? [lsp.extension] : []),
     Prec.highest(keymap.of([
       { key: "Mod-Enter", run: () => { onRun?.(); return true; } },

@@ -45,12 +45,12 @@ def kill_children() -> None:
     _children.clear()
 
 
-def _drop_cli_transcript(session_id: str | None) -> None:
+def _drop_cli_transcript(session_id: str | None, cwd=None) -> None:
     """`claude -p` keeps a transcript of every call under ~/.claude/projects/<sandbox>/. The result is already stored, so remove it."""
     if not session_id or not str(session_id).replace("-", "").isalnum():
         return
     root = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    folder = root / re.sub(r"[^A-Za-z0-9]", "-", str(config.SANDBOX_DIR))
+    folder = root / re.sub(r"[^A-Za-z0-9]", "-", str(cwd or config.SANDBOX_DIR))
     try:
         (folder / f"{session_id}.jsonl").unlink(missing_ok=True)
     except OSError:

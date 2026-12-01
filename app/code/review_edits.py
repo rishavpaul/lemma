@@ -71,25 +71,3 @@ async def verify(result: dict, code: str, spec: dict, secrets: dict, cases: list
         e["check"] = {"status": status, "passed": v["passed"], "total": v["total"],
                       "baseline_passed": baseline["passed"] if baseline else None,
                       "message": (v["compile"].get("output") or "")[:400] if status == "compile_error" else None}
-
-
-def upgrade(result: dict | None, code: str | None) -> dict | None:
-    """Reviews written before code-review comments had `issues`, `staff_gaps` and `improvements`: turn them into `comments`
-    (pinned to the code where their quote can be found, without one-click edits) so there is one format everywhere."""
-    if not result or "comments" in result:
-        return result
-    comments = []
-    for x in result.get("issues", []):
-        comments.append({"severity": x.get("severity", "medium"), "kind": "bug", "title": x.get("title", ""),
-                         "comment": " ".join(p for p in (x.get("detail", ""), ("Fix: " + x["fix"]) if x.get("fix") else "") if p),
-                         "anchor": x.get("quote", ""), "find": "", "replace": ""})
-    for g in result.get("staff_gaps", []):
-        comments.append({"severity": "medium", "kind": "staff_gap", "title": g.get("area", ""),
-                         "comment": f"{g.get('gap', '')} Staff does: {g.get('what_staff_does', '')}".strip(), "anchor": "", "find": "", "replace": ""})
-    for m in result.get("improvements", []):
-        comments.append({"severity": "low", "kind": "clarity", "title": m.get("title", ""),
-                         "comment": f"{m.get('why', '')}\n\n{m.get('code', '')}".strip(), "anchor": "", "find": "", "replace": ""})
-    out = {k: v for k, v in result.items() if k not in ("issues", "staff_gaps", "improvements")}
-    out["comments"] = comments
-    attach(out, code or "")
-    return out

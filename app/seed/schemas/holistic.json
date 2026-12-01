@@ -199,18 +199,6 @@
         "type": "string"
       }
     },
-    "recurring_patterns_vs_previous": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "improvements_vs_previous": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
     "drill_for_next_session": {
       "type": "string",
       "description": "one concrete behavior"
@@ -287,8 +275,6 @@
     "verdict",
     "dimension_scores",
     "strengths",
-    "recurring_patterns_vs_previous",
-    "improvements_vs_previous",
     "drill_for_next_session",
     "interview_focus",
     "sources"

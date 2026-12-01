@@ -19,21 +19,19 @@ import { modeBody, useStartMode } from "@/lib/start-mode";
 import { speech } from "@/lib/speech";
 import { useApi } from "@/lib/use-api";
 import { dayKey, fmtDate, streakStats } from "@/lib/format";
-import { LEVELS, type CodeProgress, type Progress, type Question, type SessionRow } from "@/lib/types";
+import { LEVELS, type CodeProgress, type SessionRow } from "@/lib/types";
 
 /**
- * Today is the day's page of the paper: the lemma to prove (a design question picked for your weakest areas), the
+ * Today is the day's page of the paper: design practice, the
  * problem to solve, the ledger of days, and the record of sessions so far.
  */
 export default function Today() {
   const router = useRouter();
   const sessions = useApi<SessionRow[]>("/api/sessions");
-  const questions = useApi<Question[]>("/api/questions");
-  const progress = useApi<Progress>("/api/progress");
   const fw = useApi<{ sections: { budget_sec: number }[] }>("/api/framework");
   const code = useApi<CodeProgress>("/api/code/progress");
   const [showAll, setShowAll] = useState(false);
-  const [starting, setStarting] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const startMode = useStartMode();
 
   // One streak for both tracks: a day counts if you did a design session or touched a coding problem.
@@ -47,18 +45,16 @@ export default function Today() {
     return m;
   }, [sessions.data, code.data]);
 
-  async function start(body: { question_id?: number; mode?: string }, tag: string) {
-    setStarting(tag);
+  async function startRandom() {
+    setStarting(true);
     speech.unlock();
-    try { const s = await api<{ id: number }>("/api/sessions", { method: "POST", body: { ...body, ...modeBody(startMode) } }); router.push(`/session/?id=${s.id}`); }
-    catch (e) { toast.error("Could not start", { description: (e as Error).message }); setStarting(null); }
+    try { const s = await api<{ id: number }>("/api/sessions", { method: "POST", body: { mode: "random", ...modeBody(startMode) } }); router.push(`/session/?id=${s.id}`); }
+    catch (e) { toast.error("Could not start", { description: (e as Error).message }); setStarting(false); }
   }
 
-  const loading = !sessions.data || !questions.data || !progress.data;
-  const sug = progress.data?.focus.suggested;
-  const suggestedQ = questions.data?.find((q) => q.id === sug?.question_id);
+  const loading = !sessions.data;
   const totalMin = Math.round((fw.data?.sections ?? []).reduce((a, s) => a + s.budget_sec, 0) / 60);
-  const scores = (progress.data?.timeline ?? []).slice(-12).map((t) => t.overall_score);
+  const scores = (sessions.data ?? []).flatMap((s) => s.overall_score == null ? [] : [s.overall_score]).slice(0, 12).reverse();
   const last = sessions.data?.find((s) => s.overall_score != null);
   const nextProblem = code.data ? (code.data.next.core[0] ?? code.data.next.practical[0]) : undefined;
   const inProgress = sessions.data?.filter((s) => s.status === "in_progress") ?? [];
@@ -73,21 +69,14 @@ export default function Today() {
         <section aria-labelledby="lemma" className="min-w-0">
           {loading ? <Skeleton className="h-[26rem] w-full" /> : (
             <>
-              <h1 id="lemma" className="rise display max-w-[18ch] text-[2.9rem] sm:text-[4rem] xl:text-[4.75rem]" style={{ "--i": 1 } as React.CSSProperties}>{sug?.title ?? "Pick a question"}</h1>
-              {suggestedQ && (
-                <Statement label={`Lemma ${suggestedQ.id}`} tone="design" className="rise mt-7 max-w-[60ch] text-[1.3rem] md:text-[1.45rem]">{suggestedQ.prompt}</Statement>
-              )}
-              {sug?.reason && <p className="rise mt-4 max-w-[62ch] text-[15px] leading-relaxed text-muted-foreground" style={{ "--i": 3 } as React.CSSProperties}>{sug.reason}</p>}
+              <h1 id="lemma" className="rise display max-w-[18ch] text-[2.9rem] sm:text-[4rem] xl:text-[4.75rem]" style={{ "--i": 1 } as React.CSSProperties}>Practice system design</h1>
               <div className="rise mt-9 max-w-[44rem]" style={{ "--i": 4 } as React.CSSProperties}>
                 <ModePicker />
                 <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-                  <Button variant="design" size="lg" className="h-12 px-6 text-base" disabled={!!starting} onClick={() => start({ mode: "suggested" }, "s")}>
-                    Begin the proof{starting === "s" ? <Loader2 className="animate-spin" /> : <ArrowRight />}
+                  <Button variant="design" size="lg" className="h-12 px-6 text-base" disabled={starting} onClick={startRandom}>
+                    {starting ? "Starting…" : "Start a random question"}{starting ? <Loader2 className="animate-spin" /> : <ArrowRight />}
                   </Button>
-                  <button type="button" disabled={!!starting} onClick={() => start({ mode: "random" }, "r")}
-                    className="text-[15px] font-medium underline decoration-1 underline-offset-4 hover:decoration-2 disabled:opacity-50">
-                    {starting === "r" ? "Starting…" : "Or a random question"}
-                  </button>
+                  <Link href="/questions" className="text-[15px] font-medium underline decoration-1 underline-offset-4 hover:decoration-2">Browse questions</Link>
                   {totalMin > 0 && <span className="num text-[15px] text-muted-foreground">{totalMin} minutes, five parts</span>}
                 </div>
                 {inProgress.length > 0 && (
@@ -143,12 +132,11 @@ export default function Today() {
         )}
       </section>
 
-      {/* The record, with the referee's standing remark beside it. */}
+      {/* The record, with the latest grade beside it. */}
       <div className="mt-20 grid grid-cols-1 gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-labelledby="record" className="min-w-0">
           <div className="mb-5 flex items-baseline justify-between gap-4">
             <h2 id="record" className="font-serif text-[1.9rem] font-medium tracking-tight">The record</h2>
-            <Link href="/progress" className="text-[14px] font-medium underline decoration-1 underline-offset-4 hover:decoration-2">Progress</Link>
           </div>
           {!sessions.data ? <Skeleton className="h-40 w-full" /> : sessions.data.length === 0 ? (
             <p className="max-w-[56ch] text-[15px] leading-relaxed text-muted-foreground">No sessions yet. The first one takes about {totalMin || 55} minutes: talk through each part out loud and sketch the system as you go.</p>
@@ -170,7 +158,7 @@ export default function Today() {
                           : <span className="inline-flex items-center gap-1.5 text-[14px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Grading</span>}
                       </td>
                       <td className="text-right">
-                        <DeleteSession id={s.id} title={s.title} onDeleted={() => { sessions.reload(); progress.reload(); }}>
+                        <DeleteSession id={s.id} title={s.title} onDeleted={sessions.reload}>
                           {(open) => <Button variant="ghost" size="icon-xs" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Delete session ${s.id}`} title="Delete session" onClick={open}><X /></Button>}
                         </DeleteSession>
                       </td>
@@ -198,9 +186,6 @@ export default function Today() {
               <Sparkline values={scores} />
             </div>
           </div>
-          <Statement label="Remark" className="text-[1.1rem]">
-            {progress.data?.focus.drill ?? "Finish a graded session and the referee leaves one concrete thing to practice next time."}
-          </Statement>
         </aside>
       </div>
     </Page>

@@ -82,6 +82,20 @@ def _arity(params: str) -> int:
     return 0 if not params.strip() else params.count(",") + 1
 
 
+INDENT = 4  # spaces per level in Java code; the editor inserts the same (INDENT in web/src/components/code/java-editor.tsx)
+
+
+def normalize_indent(code: str) -> str:
+    """Rewrite tab or 2-space indentation to INDENT spaces, so a starter matches what the editor inserts. Other code is unchanged."""
+    lines = [(" " * len(pad.expandtabs(INDENT)), line[len(pad):]) for line in code.split("\n")
+             for pad in [re.match(r"[ \t]*", line).group()]]
+    # " * ..." comment lines sit one column in from their level, so they say nothing about the indent width
+    widths = [len(pad) for pad, rest in lines if pad and rest and not rest.startswith("*")]
+    if widths and min(widths) == 2 and not any(w % 2 for w in widths):
+        lines = [(" " * (len(pad) // 2 * INDENT + len(pad) % 2), rest) for pad, rest in lines]
+    return "\n".join(pad + rest if rest else "" for pad, rest in lines)
+
+
 def annotate_starter(starter: str, levels: list[dict]) -> str:
     """Label each method stub with the level that introduces it (`/** Level 2: Per-key TTL. */`), from the levels' `methods_added`.
     Methods are matched by name and parameter count, so overloads are told apart. Stubs that already carry a level label are left alone."""

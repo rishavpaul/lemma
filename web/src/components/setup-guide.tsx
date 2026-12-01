@@ -122,7 +122,6 @@ export function SetupGuide() {
                 <Button className="mt-2" size="sm" variant="outline" onClick={async () => { await api("/api/health/recheck", { method: "POST" }); await health.reload(); }}>Re-check Claude</Button>
                 {h.claude_error && <p className="mt-2 text-xs text-coral">{h.claude_error}</p>}
               </div>
-              <p className="text-xs">Without Claude, answers are graded without a web-researched answer key.</p>
             </div>
           )}
         </Step>

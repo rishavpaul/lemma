@@ -11,11 +11,9 @@ APP_DIR = Path(__file__).resolve().parent
 SEED_DIR = APP_DIR / "seed"
 
 # LEMMA_HOME allows pointing the app at a scratch directory; default is the real data dir.
-LEGACY_DATA_DIRS = (Path.home() / "InterviewCoach", Path.home() / "SystemDesignCoach")  # the app's earlier names; the first that exists is copied
 DATA_DIR = Path(os.environ.get("LEMMA_HOME", Path.home() / "Lemma")).expanduser()
 CONFIG_DIR = DATA_DIR / "config"
 AUDIO_DIR = DATA_DIR / "audio"
-RESEARCH_DIR = DATA_DIR / "research"
 EXPORT_DIR = DATA_DIR / "exports"
 SANDBOX_DIR = DATA_DIR / ".grader-sandbox"
 LOG_DIR = DATA_DIR / "logs"
@@ -23,13 +21,12 @@ CODE_DIR = DATA_DIR / "code"  # compiled judge harness and per-run scratch direc
 DB_PATH = DATA_DIR / "coach.db"
 
 DEFAULT_SETTINGS = {
-    "model_research": "opus",
     "model_section": "sonnet",
     "model_holistic": "opus",
-    "model_improvement": "default",  # "default" = follow model_holistic
     "model_code_gen": "sonnet",  # writes a coding problem's statement, reference and brute-force solutions and test generator
     "model_code_review": "opus",  # the staff-level review of a candidate's code
     "model_code_hint": "sonnet",  # personalised hints while stuck
+    "model_deck_chat": "sonnet",  # the study partner beside a Learn deck; reads the deck files, so it needs Claude
     "model_behavioral": "opus",  # the staff-level judge for behavioral answers
     "claude_path": "",
     "claude_concurrency": "1",
@@ -43,33 +40,10 @@ DIMENSIONS = [
     "communication_drive", "time_management",
 ]
 MODEL_CHOICES = ("opus", "sonnet", "fable", "haiku")
-SECTION_KEYS = ["scope", "hld", "deep_dives", "reliability_ops", "tradeoffs_evolution"]
-
-
-def migrate_legacy_data() -> bool:
-    """First launch after the rename: copy ~/InterviewCoach (or the older ~/SystemDesignCoach) to ~/Lemma. The old folder is left alone as a backup.
-    Only for the default location, and only when the new folder does not exist yet. The database goes through SQLite's backup API
-    so a copy made while the old app is still running is consistent."""
-    legacy = next((d for d in LEGACY_DATA_DIRS if d.is_dir()), None)
-    if "LEMMA_HOME" in os.environ or DATA_DIR.exists() or legacy is None:
-        return False
-    tmp = DATA_DIR.with_name(DATA_DIR.name + ".migrating")
-    shutil.rmtree(tmp, ignore_errors=True)
-    shutil.copytree(legacy, tmp, symlinks=True, ignore=shutil.ignore_patterns("coach.db", "coach.db-*", "coach.db.bak-*", ".grader-sandbox"))
-    old_db = legacy / "coach.db"
-    if old_db.exists():
-        src, dst = sqlite3.connect(old_db), sqlite3.connect(tmp / "coach.db")
-        with dst:
-            src.backup(dst)
-        src.close()
-        dst.close()
-    tmp.rename(DATA_DIR)
-    return True
 
 
 def ensure_dirs() -> None:
-    migrate_legacy_data()
-    for d in (DATA_DIR, CONFIG_DIR, AUDIO_DIR, RESEARCH_DIR, EXPORT_DIR, SANDBOX_DIR, LOG_DIR, CODE_DIR):
+    for d in (DATA_DIR, CONFIG_DIR, AUDIO_DIR, EXPORT_DIR, SANDBOX_DIR, LOG_DIR, CODE_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -172,10 +146,8 @@ def put_settings(conn: sqlite3.Connection, data: dict) -> None:
                 v = str(max(1, min(2, int(v))))
             if k.startswith("model_"):
                 v = str(v)
-                if not (v in MODEL_CHOICES or (v == "default" and k == "model_improvement") or v.startswith("claude-") or providers.valid_model_setting(v)):
+                if not (v in MODEL_CHOICES or v.startswith("claude-") or providers.valid_model_setting(v)):
                     raise ValueError(f"unknown model {v!r} for {k}")
-                if k == "model_research" and providers.parse_model(v)[0]:
-                    raise ValueError("Research needs live web search, which only Claude provides here.")
             if k == "show_feedback_live":
                 v = "1" if v in (True, 1, "1", "true") else "0"
             conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

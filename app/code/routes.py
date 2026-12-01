@@ -8,8 +8,8 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, WebSocket
 from pydantic import BaseModel
 
-from .. import auth, config, db, jobs, providers
-from . import compare, handlers, judge, lsp, review_edits, runner
+from .. import config, db, jobs, providers
+from . import compare, handlers, judge, lsp, runner
 
 router = APIRouter(prefix="/api/code")
 _run_slots = asyncio.Semaphore(2)  # each run starts a JVM; keep a burst of clicks from starting dozens
@@ -232,7 +232,8 @@ def attempt_payload(a: dict) -> dict:
     for h in hints:
         h["job"] = db.one("SELECT id,status,error_kind,error FROM jobs WHERE type='code_hint' AND ref_id=? ORDER BY id DESC LIMIT 1", (h["id"],))
     for r in reviews:
-        r["result"] = review_edits.upgrade(json.loads(r.pop("result_json")) if r["result_json"] else None, r["code"])
+        raw = r.pop("result_json")
+        r["result"] = json.loads(raw) if raw else None
         r["job"] = db.one("SELECT id,status,error_kind,error FROM jobs WHERE type='code_review' AND ref_id=? ORDER BY id DESC LIMIT 1", (r["id"],))
     canned = []
     if (a["hints_used"] or a["solution_viewed"]) and a["spec_id"]:
@@ -263,7 +264,7 @@ def _problem_slug(a: dict) -> str:
 @router.websocket("/lsp")
 async def lsp_socket(ws: WebSocket):
     origin = urlparse(ws.headers.get("origin", "")).netloc  # a web page on another site must not be able to drive the server
-    if not auth.is_authed(ws) or (origin and origin != ws.headers.get("host") and origin not in ("127.0.0.1:3000", "localhost:3000")):
+    if origin and origin != ws.headers.get("host") and origin not in ("127.0.0.1:3000", "localhost:3000"):
         await ws.close(code=1008)
         return
     await lsp.bridge(ws)
@@ -340,6 +341,44 @@ async def run_attempt(aid: int, body: RunBody):
         db.execute("UPDATE attempts SET code=?, active_sec=? WHERE id=?", (body.code, active, aid))
     return {"run_id": run_id, "kind": body.kind, "verdict": verdict, "duration_ms": dur, "solved": solved,
             "unlocked": unlocked, "level": a["level"], "levels": n_levels}
+
+
+class RerunBody(BaseModel):
+    code: str
+    case_ids: list[str]
+
+
+def _failed_before(aid: int) -> set[str]:
+    """The cases this attempt has failed in any recorded run."""
+    out: set[str] = set()
+    for r in db.rows("SELECT result_json FROM runs WHERE attempt_id=? AND status='failed' AND result_json IS NOT NULL", (aid,)):
+        out |= {c["id"] for c in json.loads(r["result_json"])["cases"] if not c["passed"]}
+    return out
+
+
+@router.post("/attempts/{aid}/rerun")
+async def rerun_cases(aid: int, body: RerunBody):
+    """Judge only the picked cases. A hidden case can be picked once this attempt has failed it, so this cannot be used to read the
+    others. Practice aid: it is not recorded as a run, unlocks nothing and does not change the rating."""
+    a = _attempt(aid)
+    _check_code(body.code)
+    db.execute("UPDATE attempts SET code=?, updated_at=? WHERE id=?", (body.code, time.time(), aid))
+    a = _spec_for(a)
+    sp = db.one("SELECT * FROM problem_specs WHERE id=?", (a["spec_id"],))
+    spec, secrets, cases = json.loads(sp["spec_json"]), json.loads(sp["secrets_json"]), json.loads(sp["cases_json"])
+    wanted, failed = set(body.case_ids), _failed_before(aid)
+    chosen = [c for c in cases if c["id"] in wanted and c["level"] <= a["level"] and (c["kind"] in ("example", "edge") or c["id"] in failed)]
+    if not wanted or len(chosen) != len(wanted):
+        raise HTTPException(404, "Pick example or edge cases at this level, or hidden cases you have already failed.")
+    t0 = time.time()
+    async with _run_slots:
+        try:
+            verdict = await judge.judge(body.code, spec, secrets, chosen, full=True)
+        except RuntimeError as e:
+            raise HTTPException(503, str(e))
+    if verdict["status"] == "unavailable":
+        raise HTTPException(503, verdict["compile"]["output"])
+    return {"verdict": verdict, "duration_ms": int((time.time() - t0) * 1000)}
 
 
 class TraceBody(BaseModel):
@@ -457,7 +496,7 @@ def _review_row(r: dict) -> dict:
     job = db.one("SELECT id,status,error_kind,error FROM jobs WHERE type='code_review' AND ref_id=? ORDER BY id DESC LIMIT 1", (r["id"],))
     return {"id": r["id"], "attempt_id": r["attempt_id"], "status": r["status"], "model": r["model"] or r["requested_model"], "created_at": r["created_at"],
             "explanation": r["explanation"], "code": r["code"],
-            "result": review_edits.upgrade(json.loads(r["result_json"]) if r["result_json"] else None, r["code"]), "job": job}
+            "result": json.loads(r["result_json"]) if r["result_json"] else None, "job": job}
 
 
 @router.post("/attempts/{aid}/review")

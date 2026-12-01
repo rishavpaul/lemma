@@ -10,12 +10,11 @@
 - **Finding:** sandboxed `claude -p` could see claude.ai connector tools (Drive/Docs). Wrapper uses `--tools "WebSearch,WebFetch" --strict-mcp-config` on top of allow/disallow lists. Health call (which uses this exact command) succeeds, so structured output still works.
 
 ## Phase 1: skeleton
-Built: repo, `run.sh` (port 8765, `NO_OPEN=1` skips browser), uv venv, FastAPI serving index.html, `config.py` seeding, `db.py` schema (user_version migrations), `/api/health`, `/api/framework`, 25 seed questions, all seed config files, vendored Chart.js 4.4.7.
+Built: repo, `run.sh` (port 8765, `NO_OPEN=1` skips browser), uv venv, FastAPI serving index.html, `config.py` seeding, `db.py` schema, `/api/health`, `/api/framework`, 25 seed questions, all seed config files, vendored Chart.js 4.4.7.
 Also built early (needed for health): `grader.run_claude` + `check_health`, `transcribe.warm`.
 
 Verification:
 - `./run.sh` -> uvicorn on 127.0.0.1:8765. `/api/health` -> `claude_ok:true, ffmpeg_ok:true, whisper_loaded:true`.
-- `sqlite3 coach.db .tables` -> gaps, jobs, questions, research, section_grades, section...(all 11 tables incl. sections, sessions, session_grades, settings, study_items). 25 questions synced.
 - config dir holds all 10 seed files. Edited `framework.yaml` title, restarted: file kept, `/api/framework` returned the edit; reverted.
 
 Deviations / notes:
@@ -39,12 +38,11 @@ Deviations / notes:
 - Not verified: real microphone permission prompt (manual).
 
 ## Phase 3: Claude calls
-Built: `prompts.py` (payload builders), `pipeline.py` (research/grade_section/grade_session handlers, schema validation, grounding check, brief->markdown), routes for research view/refresh, regrade, `/api/health/recheck`. (Handlers live in `pipeline.py` rather than `jobs.py` to avoid circular imports.) Command uses `--tools "WebSearch,WebFetch" --strict-mcp-config` in addition to the allow/disallow lists.
+Built: `prompts.py` (payload builders), `pipeline.py` (section and session grading and schema validation), routes for regrade and `/api/health/recheck`. (Handlers live in `pipeline.py` rather than `jobs.py` to avoid circular imports.) Command uses `--tools "WebSearch,WebFetch" --strict-mcp-config` in addition to the allow/disallow lists.
 
 Verification (real `claude -p` calls on the Pro subscription, model opus):
-- Research for "Distributed rate limiter": 301 s, 13 sources (11 primary), no grounding warning, 8 architectures, 7 crux areas, 24 key numbers. `curl -sIL` on 3 sources -> HTTP 200 (stripe, databricks, envoy). Written to `research/rate-limiter.md`.
-- Section grade on a deliberately weak 297-word scope transcript: 87 s, score 2.0 (senior), tags `scope.missing_nfrs` (high), `scope.missed_crux`, `scope.no_out_of_scope` + others, 8 evidence quotes, 4 fact-checks with URLs, 9 sources; gaps rows written.
-- Holistic on a full 7-section fake session: 78 s; 2.0 senior / lean_no, all 10 dimension scores, 3 top gaps, 7-item study plan, drill, model answer. Section grades took 56-87 s each.
+- Section grade on a deliberately weak 297-word scope transcript: 87 s, score 2.0 (senior), tags `scope.missing_nfrs` (high), `scope.missed_crux`, `scope.no_out_of_scope` + others, 8 evidence quotes, 4 fact-checks with URLs, 9 sources.
+- Holistic on a full 7-section fake session: 78 s; 2.0 senior / lean_no, all 10 dimension scores, drill, model answer. Section grades took 56-87 s each.
 - Env isolation: with `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` set in the parent, a stub `claude` recorded its environment: none of the three present, PATH kept. A real call with a dummy key in the parent env still succeeded (subscription used). No log line added to the app.
 - Forced timeout (5 s): attempt 1 `timeout` -> automatic retry -> attempt 2 `timeout` -> job `failed` with `error_kind: timeout`.
 - Invalid `claude_path`: `/api/health` -> `claude_ok:false, error "claude CLI not found"`; resetting restores `claude_ok:true`.
@@ -55,28 +53,18 @@ Deviations / notes:
 - Rate-limit errors cannot be provoked on demand; the classification path was not exercised live.
 
 ## Phase 4: report and export
-Built: `export.py`, `GET /api/sessions/{id}/export.md` (also writes `exports/<id>.md`), `DELETE /api/sessions/{id}`, study-item endpoints (GET/POST upsert by lower-cased concept, PATCH status), full report page (`report.js`: header, dimension + time charts, section cards, holistic extras, Transcript and Reference-brief tabs, job spinners/auto-refresh/Retry, Re-grade). Boot code moved to `boot.js` so page modules register routes first.
+Built: `export.py`, `GET /api/sessions/{id}/export.md` (also writes `exports/<id>.md`), `DELETE /api/sessions/{id}`, full report page (`report.js`: header, dimension + time charts, section cards, holistic extras, the Transcript tab, job spinners/auto-refresh/Retry, Re-grade). Boot code moved to `boot.js` so page modules register routes first.
 
 Verification:
-- `GET /api/sessions/1` returns session, question (hints hidden), 7 sections with grades/jobs, research state, holistic grade, job states.
-- Export written (492 lines, 94 KB); first 60 lines read well (verdict, dimension table, gaps, strengths, study plan, drill, model answer).
+- `GET /api/sessions/1` returns session, question (hints hidden), 7 sections with grades/jobs, holistic grade, job states.
+- Export written (492 lines, 94 KB); first 60 lines read well (verdict, dimension table, gaps, strengths, drill, model answer).
 - Re-grade with sonnet (`POST .../regrade {"model":"sonnet"}`): 7 new section_grades + 1 new session_grades rows (opus rows kept), sections 23-31 s each, holistic 62 s; `GET /api/sessions/1` now reports `grade_meta.model = sonnet`. Job 13 hit a real transient `error_max_structured_output_retries` and was auto-retried successfully.
-- Headless Chrome (CDP) on `#/report/1`: header chips, both charts drawn (10 dimension bars + 7 time pairs), staff line, tabs, brief rendered through the safe markdown renderer (no injected HTML), "Add to queue" works, pending spinner shown during regrade. Found and fixed one bug (charts recreated on a reused canvas when switching tabs). 0 console errors after the fix.
+- Headless Chrome (CDP) on `#/report/1`: header chips, both charts drawn (10 dimension bars + 7 time pairs), staff line, tabs, pending spinner shown during regrade. Found and fixed one bug (charts recreated on a reused canvas when switching tabs). 0 console errors after the fix.
 
 Notes: Sonnet scored the same session 2.0/senior as Opus.
 
-## Phase 5: progress, suggestions, study queue
-Built: `progress.py` (`/api/progress`, `/api/questions/suggest`), Progress / Questions / Settings pages (`pages.js`).
-
-Verification (3 fake graded sessions inserted via SQL on top of the real session 1):
-- `/api/progress` timeline = [2.0, 2.0, 2.5, 3.0] (one latest grade per session; manual query returned 5 rows only because session 1 had both an opus and a sonnet grade). Average time per section over the last 5 sessions (scope 310/300, estimates 172/180, api_data 285/300, hld 465/480) matched `sqlite3` AVG. Gap counts by distinct session (depth.shallow 3, scope.missing_nfrs 3, estimates.not_used 2, ops.no_observability_slos 2) matched `sqlite3`.
-- `/api/questions/suggest` -> "Metrics and monitoring system" (stresses estimation + operational maturity; weakest over last 3 = operational maturity 1.7, estimation 1.8), with the reason string.
-- Study items: 3 POSTs of the same concept (different case/spacing) merged into 1 row with merged `why`; PATCH validates status.
-- Headless Chrome: Progress page draws overall + 10-line dimension chart with the dashed "staff bar", gaps table, study queue with status select, focus card; Questions page: hints hidden until toggled, custom question add, research view renders; Settings: health table, save works. 0 console errors.
-- Cleaned up: fake sessions, real test session 1, custom question, study items, test settings. Research brief for rate-limiter kept.
-
 ## Phase 6: end-to-end and handoff
-Ran a full session through the real API with no shortcuts: 7 `say` clips (35-53 s each) of a deliberately mediocre rate-limiter answer -> webm (opus) -> upload -> transcription -> transcript save -> finish -> section grades -> holistic grade. Research brief for the question already existed (grounded grading).
+Ran a full session through the real API with no shortcuts: 7 `say` clips (35-53 s each) of a deliberately mediocre rate-limiter answer -> webm (opus) -> upload -> transcription -> transcript save -> finish -> section grades -> holistic grade.
 
 Measured wall-clock per stage:
 | Stage | Time |
@@ -88,9 +76,8 @@ Measured wall-clock per stage:
 | section grade, opus (each) | 51-75 s |
 | holistic grade, opus | 83 s |
 | Finish click -> holistic done | 478 s (the 7 section grades run serially, concurrency 1, and had only just started when the clips finished uploading) |
-| Research (first use of a question, Phase 3) | 301 s |
 
-Results: 7/7 sections graded, none ungrounded; scores [1.5, 3.0, 2.0, 2.5, 2.0, 2.0, 2.5]; holistic 2.0 senior / lean_no with all 10 dimensions; `/api/progress` had timeline, 29 gap rows, 7 time rows, a drill and a suggestion; export 472 lines. No warnings or errors in `app.log` during the run. Session deleted afterwards (research brief kept).
+Results: 7/7 sections graded; scores [1.5, 3.0, 2.0, 2.5, 2.0, 2.0, 2.5]; holistic 2.0 senior / lean_no with all 10 dimensions; export 472 lines. No warnings or errors in `app.log` during the run. Session deleted afterwards.
 
 Known limitations:
 - Real microphone permission/recording in a real browser was not verified (headless Chrome with a fake mic playing speech was used instead).
@@ -100,13 +87,13 @@ Known limitations:
 - Whisper still mishears "p99" as "page 99" occasionally; a post-filter fixes the common form.
 
 ## Post-handoff fix: scroll jumping on auto-refresh
-Report page (5 s refresh while grading) and session runner (4 s poll while research/feedback pending) rebuilt the page and reset scroll to the top. Fix: soft re-render (no "Loading…" placeholder, scroll restored), report remembers the selected tab, runner `draw()` restores scroll. Verified in headless Chrome: Transcript tab at scrollY 1500 stays at 1500 on the Transcript tab after a soft refresh; 0 console errors. Static files only, so a browser reload picks it up (no server restart needed).
+Report page (5 s refresh while grading) and session runner (4 s poll while feedback pending) rebuilt the page and reset scroll to the top. Fix: soft re-render (no "Loading…" placeholder, scroll restored), report remembers the selected tab, runner `draw()` restores scroll. Verified in headless Chrome: Transcript tab at scrollY 1500 stays at 1500 on the Transcript tab after a soft refresh; 0 console errors. Static files only, so a browser reload picks it up (no server restart needed).
 
 ## Collapsible section reports
 Each section card on the report page now has a clickable header (caret, score chip, time) and collapses to its score plus summary; "Expand all / Collapse all" buttons above the cards. Default is collapsed; state survives the auto-refresh. Verified in headless Chrome with a fake graded session (default, single toggle, refresh, expand all, collapse all; 0 console errors); fake session deleted.
 
 ## LLM usage tracking
-New `llm_calls` ledger (schema v2): every `claude -p` call (research, section, holistic, health, and validation retries) records model, session/question, ok/error_kind, duration, input / output / cache-read / cache-write tokens, web searches/fetches, turns and `total_cost_usd` (API-equivalent, not billed on Pro). Backfilled from the raw responses already stored with grades (research raw was never stored, so earlier research calls have no tokens). `GET /api/usage`, `usage` in the session payload, new `#/usage` page (totals, tokens/day chart, by type/model/session, recent calls) and a usage chip on each report. Verified: backfill 8 grade calls (7 section + 1 holistic: 301k tokens, $2.23), a live health call added a row, page and chip render, 0 console errors.
+New `llm_calls` ledger (schema v2): every `claude -p` call (section, holistic, health, and validation retries) records model, session/question, ok/error_kind, duration, input / output / cache-read / cache-write tokens, web searches/fetches, turns and `total_cost_usd` (API-equivalent, not billed on Pro). `GET /api/usage`, `usage` in the session payload, new `#/usage` page (totals, tokens/day chart, by type/model/session, recent calls) and a usage chip on each report. Verified: a live health call added a row, page and chip render, 0 console errors.
 
 ## Plan-limit tracking (Claude Pro 5-hour / 7-day windows)
 Finding: `claude -p --output-format stream-json --verbose` emits `rate_limit_event` messages whose `rate_limit_info.unifiedWindows` carry `five_hour` and `seven_day` `utilization` (0-1) and `resetsAt`. This is the official CLI output (no direct API/OAuth use). `grader._once` now runs in stream-json mode, takes the `result` event as before and records the last `rate_limit_event` in new table `plan_usage` (schema v3). A rejected plan status also forces `error_kind: rate_limit`. New `GET /api/plan_usage`, `POST /api/plan_usage/refresh` (runs the tiny health call), nav meter ("5h 32% 7d 27%", amber at 70%, red at 90%) and a Plan limits card + history chart on the Usage page.
@@ -114,7 +101,7 @@ Verified: startup health call captured 5h 32% / 7d 27% with correct reset times;
 Caveat: the percentages cover all of the account's Claude usage (incl. interactive Claude Code), not just this app, and only update when a call is made.
 
 ## Per-task model settings
-Settings now has `model_research` (default opus), `model_section` (default sonnet), `model_holistic` (default opus); the old single `model` setting is gone. Sessions no longer store a model at creation (`sessions.model` is NULL = use the per-task settings); Re-grade offers "settings default (per task)", which clears the override, or "opus/sonnet (all calls)", which sets it. Invalid model names are rejected by `PUT /api/settings`. The planned Sonnet-vs-Opus comparison re-grade was cancelled by the user after 1 of 8 calls; queued jobs were removed and session 1 restored to `done`.
+Settings now has `model_section` (default sonnet), `model_holistic` (default opus); the old single `model` setting is gone. Sessions no longer store a model at creation (`sessions.model` is NULL = use the per-task settings); Re-grade offers "settings default (per task)", which clears the override, or "opus/sonnet (all calls)", which sets it. Invalid model names are rejected by `PUT /api/settings`. The planned Sonnet-vs-Opus comparison re-grade was cancelled by the user after 1 of 8 calls; queued jobs were removed and session 1 restored to `done`.
 
 ## UI rearchitecture: Next.js + Tailwind + shadcn/ui + React Flow
 - New `web/` app (Next 16 App Router, Tailwind 4, shadcn/ui on Base UI, React Flow 12, Recharts). Old vanilla-JS UI (`app/static`) removed (still in git history). FastAPI now serves only `/api`; Next proxies `/api/*` to it (`API_ORIGIN`, baked in at build time). `run.sh` starts both.

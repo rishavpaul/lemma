@@ -163,7 +163,7 @@ problems:
   difficulty: Hard
   premium: false
   tags: [window, queue, mono]
-  note: Monotonic deque of indexes.
+  note: "Toolbox 7 of 13. ArrayDeque as a monotonic deque of indices. Monotonic deque of indexes."
 - slug: search-in-rotated-sorted-array
   num: 33
   title: Search in Rotated Sorted Array
@@ -395,7 +395,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [dijkstra, heap]
-  note: Plain Dijkstra. Be able to write it from memory in under ten minutes.
+  note: "Toolbox 11 of 13. Dijkstra with a PriorityQueue of (distance, node). Plain Dijkstra. Be able to write it from memory in under ten minutes."
 - slug: cheapest-flights-within-k-stops
   num: 787
   title: Cheapest Flights Within K Stops
@@ -411,7 +411,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [uf]
-  note: 'Union-find: the first edge that joins an already joined pair.'
+  note: "Toolbox 9 of 13. Union-find: merge components and detect an edge inside one. Union-find: the first edge that joins an already joined pair."
 - slug: alien-dictionary
   num: 269
   title: Alien Dictionary
@@ -748,6 +748,18 @@ problems:
   premium: false
   tags: [stack, prefix]
   note: Lazy increments make every op O(1). Same idea as lazy propagation.
+- slug: ordered-toolbox
+  title: Java Toolbox
+  phase: 11
+  difficulty: Medium
+  premium: false
+  tags: [hash, ordered, heap, queue]
+  note: "A drill, not a puzzle. Every method forces one call you need in the hard cache, interval and scheduling problems: LinkedHashSet/LinkedHashMap order, TreeMap/TreeSet navigation, PriorityQueue with lazy deletion, ArrayDeque as a monotonic window, and a TreeMap used as a sorted multiset and an interval map. Use the JDK collections; do not hand-build the structures."
+  levels:
+  - {text: "Insertion order (LinkedHashSet, LinkedHashMap). OrderedToolbox(int window) takes a window size used only at level 3 (1 <= window <= 1000). Visit tracker: visit(int id) records a visit, a repeated id moves to the most recent position; recent(int n) returns up to n most recent distinct ids, newest first (n <= 0 gives an empty list); oldest() returns the least recently visited id or -1; forget(int id) removes an id and returns true if it was present. Tags: tag(String name, int value) stores a value (values are non-negative) and overwriting an existing name keeps its original position; untag(String name) removes it and returns true if present (tagging it again later puts it at the end); tags() returns the names in order of first insertion; tagValue(String name) returns the value or -1. Ids are 0..10^6; names are short lowercase strings.", staff: false}
+  - {text: "Sorted order (TreeMap, TreeSet navigation). A timeline of readings keyed by time. record(int time, int value) stores a reading, overwriting the same time; valueAt(int time) returns the value of the latest reading at or before time, or -1; nextTime(int time) returns the smallest recorded time strictly after time, or -1; previousTime(int time) returns the largest recorded time strictly before time, or -1; closest(int time) returns the recorded time nearest to time (the earlier one on a tie) or -1 if empty; between(int from, int to) returns the recorded times in [from, to] ascending (empty if from > to); latest(int n) returns the n largest recorded times in descending order (n <= 0 gives an empty list); dropBefore(int time) removes every reading with time < time and returns how many were removed; pollEarliest() removes the earliest reading and returns its value or -1 if empty; count() returns the number of readings. Times and values are non-negative.", staff: false}
+  - {text: "Priority queue and deque. Task queue: submit(int taskId, int priority) adds a task, or if taskId is already pending replaces its priority; popNext() removes and returns the pending taskId with the highest priority, ties broken by the smaller taskId, or -1 if none; cancel(int taskId) removes a pending task and returns true if it was pending; pending() returns the number of pending tasks. Sliding window over a stream: push(int x) appends a value (values are non-negative); windowMax() and windowMin() return the maximum and minimum of the last `window` pushed values (all of them if fewer have been pushed), or -1 if nothing has been pushed. Each operation must be O(log n) or better amortized; a task re-submitted with a new priority must never be returned with its old one.", staff: false}
+  - {text: "Combine the structures (TreeMap as an interval map and as a sorted multiset). Bookings are half-open intervals [start, end): book(int start, int end) stores the interval and returns true if start < end and it overlaps no existing booking, otherwise returns false and changes nothing; cancelBooking(int start) removes the booking that starts at start and returns true if there was one; nextFreeStart(int from, int length) returns the earliest t >= from such that [t, t+length) overlaps no booking (length >= 1). Multiset of numbers: addNumber(int x) adds one occurrence; removeNumber(int x) removes one occurrence and returns true if x was present; floorNumber(int x) returns the largest stored number <= x or -1; ceilingNumber(int x) returns the smallest stored number >= x or -1; countNumbers(int lo, int hi) returns how many stored occurrences (counting duplicates) lie in [lo, hi]. Numbers and times are non-negative; at most 200000 operations in total.", staff: true}
 - slug: lru-cache
   num: 146
   title: LRU Cache
@@ -755,7 +767,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [hash, ll]
-  note: 'Use your own doubly linked list. Follow-ups: per-key TTL, an eviction callback.'
+  note: "Toolbox 1 of 13. LinkedHashSet and LinkedHashMap: keep keys in recency order. Use your own doubly linked list. Follow-ups: per-key TTL, an eviction callback."
   levels:
   - {text: "LRUCache(capacity) with get(key) and put(key, value), both O(1), using your own doubly linked list.", staff: false}
   - {text: "Per-key TTL on an explicit clock: put(key, value, ttl) and advance(ms). An expired entry behaves as missing on get and does not count toward capacity; at capacity, drop expired entries before evicting the least recently used one.", staff: false}
@@ -788,7 +800,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [hash, heap]
-  note: Corrections to old timestamps. Practice lazy deletion in two heaps.
+  note: "Toolbox 4 of 13. TreeMap as a sorted multiset: add, remove and read the min and max. Corrections to old timestamps. Practice lazy deletion in two heaps."
 - slug: design-a-food-rating-system
   num: 2353
   title: Design a Food Rating System
@@ -796,7 +808,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [hash, ordered, heap]
-  note: Re-rating changes rank. Compare a sorted set per cuisine with a heap plus stale-entry checks.
+  note: "Toolbox 5 of 13. TreeSet with a comparator: remove, change and re-add an item. Re-rating changes rank. Compare a sorted set per cuisine with a heap plus stale-entry checks."
 - slug: design-movie-rental-system
   num: 1912
   title: Design Movie Rental System
@@ -820,7 +832,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [hash, bsearch]
-  note: The CodeSignal KV store in miniature. Add delete and TTL next.
+  note: "Toolbox 2 of 13. TreeMap: floorEntry for the latest value at or before a time. The CodeSignal KV store in miniature. Add delete and TTL next."
   levels:
   - {text: "TimeMap with set(key, value, timestamp) and get(key, timestamp) returning the value with the largest timestamp at or before it.", staff: false}
   - {text: "delete(key, timestamp) writes a tombstone: get at or after it returns \"\" until a later set.", staff: false}
@@ -867,6 +879,30 @@ problems:
   - {text: "setWindow(message, seconds): per-message windows; messages without one keep the 10-second default.", staff: false}
   - {text: "Quota instead of a single print: setQuota(n, seconds) allows up to n prints of the same message in any sliding window of that length.", staff: false}
   - {text: "Bounded memory: cleanup(timestamp) removes state that can no longer affect any answer, and size() reports how many messages are tracked.", staff: true}
+- slug: token-bucket-rate-limiter
+  title: Token Bucket Rate Limiter
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [hash, sim]
+  note: "Vercel's most-reported coding prompt. Say the invariant out loud: tokens never exceed capacity, and refill is computed lazily from elapsed time on each call, never by a timer. Keep fractional tokens (carry the remainder) so no refill is lost."
+  levels:
+  - {text: "TokenBucketLimiter(int capacity, int refillPerSecond): the bucket starts full. allow(long timestampMs) refills first (tokens accrue continuously at refillPerSecond, fractions are kept, the total never exceeds capacity), then takes one token and returns true, or returns false if less than one whole token is available. Timestamps never decrease.", staff: false}
+  - {text: "Per-key buckets: allow(String key, long timestampMs) gives every key its own bucket with the same capacity and rate, created full on first use. allowN(String key, int n, long timestampMs) takes n tokens all or nothing (n <= 0 returns true and changes nothing; n > capacity returns false).", staff: false}
+  - {text: "Per-key overrides and retry hints: setLimit(String key, int capacity, int refillPerSecond) changes one key from now on (its current tokens are kept but clamped to the new capacity; a key never used starts full at the new capacity). retryAfterMs(String key, int n, long timestampMs) returns how many whole milliseconds, rounded up, until n tokens would be available if nothing else is taken (0 if they already are, -1 if n exceeds the key's capacity). It does not consume tokens.", staff: false}
+  - {text: "Bounded memory and hostile input: cleanup(long timestampMs) removes every key whose bucket would be full at that time and has the default limits (a full default bucket is indistinguishable from a new one); size() returns how many keys are tracked. Timestamps for one key may arrive slightly out of order: an earlier timestamp than the key's latest refill time refills nothing and never moves time backwards. Capacity and rate go up to 10^9 and timestamps up to 10^15, so avoid overflow in the refill arithmetic.", staff: true}
+- slug: retry-with-backoff
+  title: Retry with Exponential Backoff
+  phase: 12
+  difficulty: Medium
+  premium: false
+  tags: [sim, math]
+  note: "Vercel reports retries, streams and state machines. No real sleeping: everything is computed from numbers. Watch overflow when doubling, and say why jitter exists (a thundering herd of clients retrying in lockstep)."
+  levels:
+  - {text: "RetryPolicy(int maxAttempts, long baseDelayMs, long maxDelayMs). delayBeforeAttempt(int attempt) is the wait before that attempt (attempts count from 1): attempt 1 waits 0; attempt k >= 2 waits min(maxDelayMs, baseDelayMs * 2^(k-2)); an attempt above maxAttempts returns -1. The doubling must not overflow even for attempt 100.", staff: false}
+  - {text: "Jitter: delayBeforeAttempt(int attempt, String mode, int r), where r is a random number in permille (0..999) supplied by the caller so results are deterministic. Let cap be the level-1 delay. mode none returns cap; mode full returns cap * r / 1000 (integer floor); mode equal returns half + (cap - half) * r / 1000 with half = cap / 2 (floor). Attempt 1 and attempts above maxAttempts behave as before.", staff: false}
+  - {text: "Running a call: a status is retryable if it is 408, 429, 500, 502, 503 or 504; 200 to 299 is success; any other status is final. totalWait(int[] statuses, int[] hints) and finalStatus(int[] statuses, int[] hints) simulate one call: statuses[i] is the response of attempt i+1 (there are always at least maxAttempts entries); hints[i] is the server's Retry-After in ms after that response, or -1 for none (the array may be shorter than statuses, missing entries mean -1). Before each retry the wait is max(level-1 backoff with mode none, the hint). totalWait is the sum of the waits taken; finalStatus is the status of the last attempt made. setDeadline(long totalMs) stops a call from starting a retry whose wait would push the running total past the deadline (the call ends with the last status). The default is no deadline.", staff: false}
+  - {text: "A shared retry budget against retry storms: setRetryBudget(int capacityUnits) turns on a budget shared by every call on this policy, starting full. Every call deposits 1 unit when it starts (the total never exceeds capacityUnits); every retry costs 10 units and is skipped, ending the call with its last status, if fewer than 10 units are available. Skipped retries do not wait. budgetUnits() returns the current balance. Without setRetryBudget there is no limit.", staff: true}
 - slug: design-authentication-manager
   num: 1797
   title: Design Authentication Manager
@@ -926,7 +962,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [hash, heap]
-  note: Edit and remove tasks, then execTop. Lazy deletion again.
+  note: "Toolbox 6 of 13. PriorityQueue with lazy deletion: skip stale entries on poll. Edit and remove tasks, then execTop. Lazy deletion again."
   levels:
   - {text: "TaskManager with add, edit, rmv and execTop (run and remove the highest-priority task, ties by larger task id).", staff: false}
   - {text: "execTopForUser(userId): the same, but only among that user's tasks.", staff: false}
@@ -966,7 +1002,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [trie]
-  note: 'Follow-ups: delete, and count words with a prefix.'
+  note: "Toolbox 8 of 13. Trie: insert, search and prefix queries on a tree of characters. Follow-ups: delete, and count words with a prefix."
 - slug: design-add-and-search-words-data-structure
   num: 211
   title: Design Add and Search Words Data Structure
@@ -1038,7 +1074,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [intervals, ordered, bsearch]
-  note: Ordered map lookup for the neighbors of a new booking.
+  note: "Toolbox 3 of 13. TreeMap: floor and ceiling neighbours of a new interval. Ordered map lookup for the neighbors of a new booking."
   levels:
   - {text: "MyCalendar with book(start, end) that rejects any overlap.", staff: false}
   - {text: "cancel(start, end) removes an exact booking and returns whether one was removed.", staff: false}
@@ -1138,7 +1174,7 @@ problems:
   difficulty: Medium
   premium: false
   tags: [topo, bfs]
-  note: Treat it as job dependencies. Detect and report the cycle.
+  note: "Toolbox 10 of 13. Topological sort: Kahn's algorithm with a queue, and cycle detection. Treat it as job dependencies. Detect and report the cycle."
   levels:
   - {text: "CourseScheduler(numCourses, prerequisites) with findOrder(): a valid order to take every course, or an empty array if impossible.", staff: false}
   - {text: "minSemesters(): the fewest semesters needed if any number of courses can be taken per semester, or -1 if impossible.", staff: false}
@@ -1381,6 +1417,78 @@ problems:
   premium: false
   tags: [bits]
   note: Make flip O(1) with a lazy flag.
+- slug: thread-safe-counter
+  title: Thread-Safe Counter
+  phase: 19
+  difficulty: Easy
+  premium: false
+  tags: [conc]
+  note: "Primer 1 of 6. Race conditions and atomicity: why count++ loses updates, synchronized vs AtomicInteger, compare-and-set. The judge calls methods one at a time, so correctness under threads is what you reason about and what the review checks: say what makes each method atomic."
+  levels:
+  - {text: "Counter() with increment() and get(). Must stay correct when many threads call increment() at once (use synchronized or AtomicInteger, and be ready to explain why a plain count++ loses updates).", staff: false}
+  - {text: "Add incrementAndGet(), getAndIncrement(), addAndGet(int delta) and reset() (returns the old value and sets 0). Each is one atomic step.", staff: false}
+  - {text: "compareAndSet(int expected, int update): sets the value and returns true only if the current value equals expected, otherwise returns false and changes nothing. incrementIfBelow(int limit): adds one and returns true only if the value is below limit. The check and the update must be one atomic step (check-then-act race).", staff: false}
+  - {text: "getAndMax(int x): sets the value to max(value, x) and returns the old value, built as a compare-and-set retry loop with no synchronized. Then say when CAS beats a lock (low contention), when it does not (high contention, spinning), and what LongAdder does about it.", staff: true}
+- slug: countdown-latch
+  title: Countdown Latch
+  phase: 19
+  difficulty: Easy
+  premium: false
+  tags: [conc]
+  note: "Primer 2 of 6. Waiting for a condition, then waking everyone. Build CountDownLatch and CyclicBarrier from a counter. Blocking is modelled: a thread that would wait is put in a FIFO list of names and the call that releases it returns those names."
+  levels:
+  - {text: "Latch(int count) (count >= 0) with countDown(), which lowers the count but never below 0, and getCount().", staff: false}
+  - {text: "tryAwait(): the non-blocking form of await(). Returns true if the count is 0, otherwise false. Once the count reaches 0 the latch stays open forever.", staff: false}
+  - {text: "waitFor(String thread): returns true if the latch is open, otherwise adds the thread to a FIFO waiting list and returns false. countDown() now returns the list of waiting thread names released by that call, in arrival order: non-empty only on the call that brings the count to 0. Be ready to say why the wake-up must wake every waiter (notifyAll or signalAll), not one.", staff: false}
+  - {text: "Make it reusable (a CyclicBarrier). arrive(String thread) counts one arrival toward the original count, returns an empty list until the last arrival, then returns every arrived thread name in arrival order, resets for the next round and increments generation(), which returns the number of completed rounds. Explain why a reusable barrier needs a generation number (a fast thread must not be released by the previous round).", staff: true}
+- slug: counting-semaphore
+  title: Counting Semaphore
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 3 of 6. Permits, FIFO waiters and fairness. The semaphore is the tool behind Print in Order and connection pools. Blocking is modelled with a queue of waiting thread names."
+  levels:
+  - {text: "Semaphore(int permits) (permits >= 0) with tryAcquire() (takes one permit and returns true if one is available, otherwise false), release() (adds one permit, there is no upper limit) and availablePermits().", staff: false}
+  - {text: "tryAcquire(int n) and release(int n), n >= 1: all-or-nothing, a request for more than is available takes nothing. drainPermits() returns the available count and sets it to 0.", staff: false}
+  - {text: "acquire(String thread, int n): returns true if granted at once, otherwise the thread joins a FIFO queue and the call returns false. release(int n) returns the list of thread names it granted, in queue order. Strictly FIFO: if the head of the queue needs more permits than are available, nobody behind it is served, even if they would fit (this prevents starvation of big requests).", staff: false}
+  - {text: "Fairness and cancellation. Semaphore(int permits, boolean fair): when fair is false a tryAcquire may take free permits even if threads are queued (barging); when fair is true tryAcquire fails whenever anyone is queued. cancel(String thread) removes a queued thread (a timeout) and returns the names granted because the head moved (empty if none). Explain the throughput-versus-starvation trade-off.", staff: true}
+- slug: lock-and-condition
+  title: Reentrant Lock and Condition
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 4 of 6. Model what ReentrantLock and Condition do: owner, hold count, a lock queue, await releasing the lock, signal moving a waiter back to the lock queue. This is the mechanism behind wait/notify and the bounded blocking queue. Threads are names; every call says who is calling."
+  levels:
+  - {text: "Monitor with lock(String thread): returns true if the thread now holds the lock (it was free, or the thread already owned it, which adds one to the hold count), otherwise adds the thread to a FIFO lock queue (once only) and returns false. holdCount() returns the owner's hold count (0 if free) and owner() returns the owner's name or an empty string.", staff: false}
+  - {text: "unlock(String thread) returns a String. If the caller is not the owner it returns ILLEGAL (Java throws IllegalMonitorStateException) and changes nothing. Otherwise it lowers the hold count; when the count reaches 0 the lock passes to the head of the lock queue, which becomes owner with hold count 1, and the call returns that thread's name (an empty string if the queue is empty or the lock is still held).", staff: false}
+  - {text: "Condition. await(String thread): ILLEGAL if the caller does not own the lock; otherwise it parks the thread at the end of the condition queue, releases the lock completely (remembering the hold count) and hands it to the head of the lock queue if any. signal(String thread): ILLEGAL if the caller does not own the lock; otherwise it moves the longest-waiting condition thread to the end of the lock queue (it does not run yet) and returns its name, or an empty string if none. When a moved thread later gets the lock it gets its saved hold count back. lockQueue() and conditionQueue() return the names in order.", staff: false}
+  - {text: "signalAll(String thread) moves every condition waiter to the lock queue in order and returns the list. Then explain, from the model, why await sits in a while loop that re-checks the condition and not in an if (a thread moved by signal may find the condition false again by the time it owns the lock), and why signalAll is the safe default when waiters wait for different things.", staff: true}
+- slug: producer-consumer-buffer
+  title: Producer-Consumer Buffer
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 5 of 6. The classic bounded buffer: wait when full, wait when empty, wake the right side. Blocking is modelled with queues of parked producers and consumers; drainWoken() reports who was woken. Try it on the lock-and-condition primer first."
+  levels:
+  - {text: "BoundedBuffer(int capacity) (capacity >= 1), a FIFO of ints with offer(int x) (adds and returns true unless full), poll() (removes and returns the oldest value, or -1 if empty) and size().", staff: false}
+  - {text: "put(String producer, int x): stores x and returns true if there is room, otherwise parks the producer with its value in a FIFO of waiting producers and returns false. Whenever space frees up (by poll or take) the longest-waiting producer's value is appended and that producer is woken. take(String consumer) returns the oldest value, or -1 if the buffer is empty. drainWoken() returns the names woken since the last call, in order, and clears the list.", staff: false}
+  - {text: "Consumers wait too. When take finds the buffer empty it parks the consumer and returns -1. When a value arrives (put or offer) and a consumer is parked, the value goes straight to the longest-waiting consumer (it is not stored) and that consumer is woken. Say which two conditions you need (notFull and notEmpty) and why one lock with two Condition objects wakes fewer threads than a single notifyAll.", staff: false}
+  - {text: "Shutdown. close(): after close, put and offer return false and store nothing; every parked consumer is woken (and reported by drainWoken) and every parked producer is woken and its value discarded. take on a closed buffer that still holds values returns them; once it is empty it returns -1 without parking. Explain the alternatives (a poison pill) and why waiting forever on shutdown is a bug.", staff: true}
+- slug: thread-safe-bank
+  title: Bank Transfers Without Deadlock
+  phase: 19
+  difficulty: Medium
+  premium: false
+  tags: [conc]
+  note: "Primer 6 of 6. Fine-grained locks and lock ordering: why transfer(a,b) racing with transfer(b,a) deadlocks and how a global order prevents it. The judge runs one call at a time, so balances are what is tested; the review checks your locking. Next: Print in Order."
+  levels:
+  - {text: "Bank(int accounts) with accounts 0..accounts-1, each starting at 0. deposit(int id, int amount) adds money, withdraw(int id, int amount) returns true and subtracts only if the balance covers it, otherwise false, and balance(int id). Amounts are positive. Give each account its own lock (or make the methods synchronized) so two threads cannot corrupt one balance.", staff: false}
+  - {text: "transfer(int from, int to, int amount): returns false and changes nothing if from has too little, otherwise moves the money and returns true. A transfer to the same account succeeds without change if the balance covers it. No other thread may ever observe the money taken from one account and not yet added to the other.", staff: false}
+  - {text: "Deadlock freedom and consistency. Lock the two accounts in a fixed global order (lower id first), whatever the direction, and say what would happen to transfer(a,b) and transfer(b,a) running together without that. totalBalance() returns the sum over all accounts and must equal deposits minus withdrawals, never showing a transfer half done.", staff: false}
+  - {text: "batchTransfer(int[] from, int[] to, int[] amount): applies the transfers in order as one all-or-nothing unit; if any step would overdraw, nothing changes and it returns false. Lock every account involved in sorted id order, once each. Then compare this with a tryLock-with-timeout approach and with a single global lock (simple, but no parallelism).", staff: true}
 - slug: print-in-order
   num: 1114
   title: Print in Order
@@ -1388,7 +1496,7 @@ problems:
   difficulty: Easy
   premium: false
   tags: [conc]
-  note: Events or semaphores to enforce ordering.
+  note: "Toolbox 12 of 13. Concurrency basics: make threads run in a fixed order with a latch or semaphore. Events or semaphores to enforce ordering."
 - slug: fizz-buzz-multithreaded
   num: 1195
   title: Fizz Buzz Multithreaded
@@ -1412,7 +1520,7 @@ problems:
   difficulty: Medium
   premium: true
   tags: [conc, queue]
-  note: Condition variables. Then make your LRU cache thread-safe.
+  note: "Toolbox 13 of 13. ReentrantLock and Condition: a blocking queue with a capacity. Condition variables. Then make your LRU cache thread-safe."
 - slug: web-crawler-multithreaded
   num: 1242
   title: Web Crawler Multithreaded

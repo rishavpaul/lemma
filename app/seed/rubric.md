@@ -4,6 +4,8 @@
 
 `level_signal` from score: < 1.75 → `below_senior`, < 2.75 → `senior`, < 3.75 → `staff`, otherwise `senior_staff_plus`.
 
+Use any supplied reference interview to understand the question. Score the candidate’s reasoning using the rubric anchors.
+
 ## Section anchors
 
 ### scope

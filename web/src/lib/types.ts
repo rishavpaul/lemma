@@ -32,9 +32,12 @@ export interface Question {
   stresses: string[];
   crux_hints?: string;
   is_custom: number;
-  has_research: boolean;
   attempts: number;
   last_score: number | null;
+}
+
+export interface QuestionListItem extends Question {
+  has_deck: boolean;
 }
 
 export interface SessionRow {
@@ -62,7 +65,6 @@ export interface SectionGrade {
   score: number;
   level_signal: Level;
   summary: string;
-  ungrounded?: boolean;
   evidence: { quote: string; observation: string }[];
   /** One paragraph on the gaps. Absent on grades written before it existed; those have `gaps` with full text. */
   gap_summary?: string;
@@ -74,7 +76,6 @@ export interface SectionGrade {
   /** Older grades only. */
   strengths?: string[];
   interviewer_followups?: string[];
-  concepts_to_study: { concept: string; why: string; resource: string }[];
   fact_checks: { claim: string; verdict: "correct" | "partially_correct" | "incorrect"; explanation: string; url?: string }[];
   /** Word choice and terminology. Absent on grades written before it existed. */
   language_review?: { register: "below_staff" | "mixed" | "staff"; assessment: string; issues: { said: string; problem: string; better: string }[] };
@@ -127,8 +128,6 @@ export interface HolisticGrade {
   verdict: string;
   dimension_scores: Record<string, { score: number; rationale: string }>;
   strengths: string[];
-  improvements_vs_previous: string[];
-  recurring_patterns_vs_previous: string[];
   drill_for_next_session: string;
   /** Absent on grades written before it existed. */
   interview_focus?: {
@@ -139,29 +138,17 @@ export interface HolisticGrade {
   sources: { title: string; url: string }[];
 }
 
-/** A concept from the section grades, merged by name across sections. */
-export interface StudyConcept { concept: string; why: string; resource: string; sections: string[] }
 
 export interface SessionPayload {
   session: { id: number; question_id: number; status: SessionRow["status"]; started_at: number; show_feedback_live: number; model: string | null };
   question: Question & { prompt: string };
   sections: Section[];
   diagram: Diagram;
-  research: { state: "none" | "researching" | "ready" | "failed"; job: Job | null; brief: { grounding_warning?: string } | null };
   grade: HolisticGrade | null;
-  study_plan: StudyConcept[];
   grade_meta: { model: string } | null;
   grade_job: Job | null;
   usage: { calls: number; total_tokens: number; cost_usd: number } | null;
-  costs?: { overall: Cost | null; answer_key: Cost | null };
-}
-
-export interface Progress {
-  timeline: { session_id: number; started_at: number; title: string; overall_level: Level; overall_score: number; dimensions: Record<string, number> }[];
-  dimensions: string[];
-  time_vs_budget: { title: string; avg_used: number; budget: number }[];
-  gaps: { tag: string; count: number; last5: number; last_seen: number }[];
-  focus: { drill: string | null; suggested: { question_id: number; title: string; reason: string } };
+  costs: { overall: Cost | null };
 }
 
 export interface UsageRow {
@@ -219,25 +206,12 @@ export interface DiagramEdge {
 export interface LegacyDiagram { nodes: DiagramNode[]; edges: DiagramEdge[] }
 export type Diagram = SceneDiagram | LegacyDiagram;
 
-export interface ImprovementConcept {
-  concept: string; area: string; why: string; key_ideas: string[]; study: string; sessions: number[]; gap_tags?: string[];
-}
-export interface ImprovementReport {
-  id: number; k: number; status: "queued" | "done" | "failed"; created_at: number; model: string | null; session_ids: number[];
-  result: { summary: string; concepts: ImprovementConcept[] } | null;
-  job: { id: number; status: string; error: string | null; error_kind: string | null } | null;
-}
-
 export interface DiagramReview {
   assessment: string;
   strengths: string[];
   issues: { severity: "low" | "medium" | "high"; issue: string; suggestion: string }[];
   narration_mismatches: string[];
 }
-
-export interface ArticleSummary { id: number; title: string; summary: string; updated_at: number; status: "pending" | "read"; rating: number | null; questions: { id: number; title: string }[] }
-export interface ArticleComment { id: number; question: string | null; body: string; model: string | null; created_at: number }
-export interface Article extends ArticleSummary { body: string; model: string | null; comments: ArticleComment[] }
 
 // ---- coding vertical ----
 export type SpecState = "none" | "generating" | "ready" | "partial" | "failed";
@@ -286,14 +260,15 @@ export interface CaseVerdict {
 export interface CompileInfo { ok: boolean; output: string; errors: { file: string; line: number; message: string; detail: string }[] }
 export interface Verdict { status: "passed" | "failed" | "compile_error" | "unavailable"; compile: CompileInfo; passed: number; total: number; cases: CaseVerdict[] }
 export interface CodeRun { id: number; kind: string; status: string; passed: number; total: number; level: number; created_at: number; duration_ms: number; verdict: Verdict | null }
+/** Picked cases judged again after a run. Not a recorded run: `cases` holds the newest verdict per case id. */
+export interface CodeRerun { verdict: Verdict; duration_ms: number; cases: Record<string, CaseVerdict> }
 export interface CodeReviewDim { score: number; assessed: boolean; rationale: string }
 export interface CodeReviewResult {
   verdict_kind: "wrong" | "correct_slow" | "correct_optimal"; overall_score: number; overall_level: Level;
   hire_signal: Signal; summary: string; dimension_scores: Record<string, CodeReviewDim>;
   complexity: { your_time: string; your_space: string; optimal_time: string; optimal_space: string; note: string };
   strengths: string[];
-  /** The code review: comments pinned to lines, with suggested edits that were run before being offered (older reviews are
-   *  converted by the server, without edits). */
+  /** Comments pinned to lines, with verified suggested edits. */
   comments: ReviewComment[];
   interviewer_follow_ups: { question: string; strong_answer: string }[];
   gaps: { tag: string; description: string; severity: string }[]; caps_applied?: { reason: string; cap: number }[];

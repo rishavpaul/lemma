@@ -4,7 +4,6 @@ import { ThemeProvider } from "next-themes";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { AppShell } from "@/components/shell/app-shell";
-import { AuthGate } from "@/components/shell/auth-gate";
 import "./globals.css";
 
 // Two faces: STIX Two Text (the typeface of mathematical journals) for headlines, statements and reading,
@@ -16,14 +15,10 @@ const code = JetBrains_Mono({ variable: "--font-code", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Lemma",
   description: "Daily staff-level interview practice: design a system out loud, solve coding problems, get graded.",
-  manifest: "/manifest.webmanifest",
-  icons: { apple: "/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "Lemma", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f5f1" }, { media: "(prefers-color-scheme: dark)", color: "#151513" }],
-  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -32,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="h-full">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <TooltipProvider delay={200}>
-            <AuthGate><AppShell>{children}</AppShell></AuthGate>
+            <AppShell>{children}</AppShell>
           </TooltipProvider>
           <Toaster />
         </ThemeProvider>

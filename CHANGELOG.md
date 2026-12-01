@@ -13,4 +13,4 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](ht
 
 ## [0.1.0]
 - Initial public release: section-by-section spoken practice, local Whisper transcription, Claude/OpenRouter/Groq grading,
-  progress tracking, macOS app bundle.
+  macOS app bundle.

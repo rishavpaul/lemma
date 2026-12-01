@@ -17,7 +17,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { CodeAttempt, CodeProblemDetail, CodeRun, CodeSolution, Rating } from "@/lib/types";
+import type { CodeAttempt, CodeProblemDetail, CodeRerun, CodeRun, CodeSolution, Rating } from "@/lib/types";
 
 const DIFF_TONE: Record<string, "mint" | "signal" | "coral" | "muted"> = { Easy: "mint", Medium: "signal", Hard: "coral", Build: "muted" };
 const RATING_TEXT: Record<Rating, string> = { clean: "Clean solve", hints: "Solved with hints", solution: "Needed the solution" };
@@ -152,6 +152,9 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
   const [right, setRight] = useState<RightTab>("results");
   const [running, setRunning] = useState<"run" | "submit" | null>(null);
   const [run, setRun] = useState<CodeRun | null>(a.last_run);
+  const [rerun, setRerun] = useState<CodeRerun | null>(null);
+  const [rerunning, setRerunning] = useState(false);
+  const judging = useRef(false);  // one run or rerun at a time, the keyboard shortcuts included
   const solved = a.status === "solved";
   // Debugger: breakpoints are remembered per attempt; execLine is the line being replayed in the Debug tab.
   const bpKey = `lemma.code.breakpoints.${a.id}`;
@@ -194,17 +197,32 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
   useEffect(() => { readyRef.current = testsReady; }, [testsReady]);
   const doRun = useCallback(async (kind: "run" | "submit") => {
     if (!readyRef.current) { toast.info("The tests are still being built", { description: "Keep coding. Run unlocks as soon as they are ready." }); return; }
+    if (judging.current) return;
+    judging.current = true;
     setRunning(kind); setRight("results");
     try {
       const r = await api<{ run_id: number; kind: string; verdict: CodeRun["verdict"]; duration_ms: number; solved: boolean; unlocked: number | null; level: number }>(
         `/api/code/attempts/${a.id}/run`, { method: "POST", body: { code: latest.current.code, kind } });
       setRun({ id: r.run_id, kind: r.kind, status: r.verdict?.status ?? "", passed: r.verdict?.passed ?? 0, total: r.verdict?.total ?? 0, level: r.level, created_at: Date.now() / 1000, duration_ms: r.duration_ms, verdict: r.verdict });
+      setRerun(null);
       dirty.current = false;
       if (r.solved) { toast.success("Solved. Ask for the staff review while it is fresh."); setRight("results"); reload(); }
       else if (r.unlocked) { toast.success(`Level ${r.level} passed. Level ${r.unlocked} tests are unlocked.`, { description: "Its requirements are under the problem statement; extend the same class and submit again." }); reload(); }
     } catch (e) { toast.error("Could not run", { description: (e as Error).message }); }
+    judging.current = false;
     setRunning(null);
   }, [a.id, reload]);
+  const doRerun = useCallback(async (ids: string[]) => {
+    if (judging.current) return;
+    judging.current = true;
+    setRerunning(true);
+    try {
+      const r = await api<Omit<CodeRerun, "cases">>(`/api/code/attempts/${a.id}/rerun`, { method: "POST", body: { code: latest.current.code, case_ids: ids } });
+      setRerun((cur) => ({ ...r, cases: { ...cur?.cases, ...Object.fromEntries(r.verdict.cases.map((c) => [c.id, c])) } }));
+    } catch (e) { toast.error("Could not rerun", { description: (e as Error).message }); }
+    judging.current = false;
+    setRerunning(false);
+  }, [a.id]);
   const runRef = useRef(doRun);
   useEffect(() => { runRef.current = doRun; }, [doRun]);
   const onCodeChange = useCallback((v: string) => { setCode(v); dirty.current = true; }, []);
@@ -289,8 +307,8 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
               </Button>
             )}
             <Button size="sm" variant="ghost" title="Replace your code with the starter file" onClick={() => { if (code === pub.starter_code || window.confirm("Replace your code with the starter file?")) { setCode(pub.starter_code); dirty.current = true; } }}><RotateCcw />Reset</Button>
-            <Button size="sm" variant="outline" disabled={!!running || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onRun}>{running === "run" ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
-            <Button size="sm" variant="code" disabled={!!running || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onSubmit}>{running === "submit" ? <Loader2 className="animate-spin" /> : <Send />}Submit</Button>
+            <Button size="sm" variant="outline" disabled={!!running || rerunning || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onRun}>{running === "run" ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
+            <Button size="sm" variant="code" disabled={!!running || rerunning || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onSubmit}>{running === "submit" ? <Loader2 className="animate-spin" /> : <Send />}Submit</Button>
           </div>
         </div>
         {!testsReady && (
@@ -326,7 +344,7 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
             { id: "hints", label: <span className="inline-flex items-center gap-1.5">Hints{a.hints_used > 0 && <span className="num text-xs text-signal">{a.hints_used}</span>}</span> },
             { id: "solution", label: "Solution" },
           ]} /></div>
-          {right === "results" && <ResultsPanel run={run} running={running} />}
+          {right === "results" && <ResultsPanel key={run?.id ?? 0} run={run} running={running} rerun={rerun} rerunning={rerunning} onRerun={doRerun} />}
           {right === "debug" && (spec
             ? <DebugPanel attemptId={a.id} code={code} cases={spec.cases.filter((c) => c.level <= a.level)} breakpoints={breakpoints} onExecLine={setExecLine} />
             : <WaitingForTests what="The debugger" />)}

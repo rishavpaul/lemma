@@ -57,7 +57,8 @@ echo "    minimum macOS: $MINOS"
 
 echo "==> App code"
 rsync -a --exclude __pycache__ --exclude '*.pyc' app "$RES/src/"
-rsync -a web/out/ "$RES/web/"
+mkdir -p "$RES/src/web"
+rsync -a web/out/ "$RES/src/web/out/"
 
 echo "==> Launcher, icon, Info.plist"
 cat > "$APP/Contents/MacOS/Lemma" <<'LAUNCH'
@@ -67,7 +68,6 @@ export PYTHONPATH="$RES/src:$RES/site-packages"
 export PYTHONDONTWRITEBYTECODE=1
 # Finder-launched apps can lack these, and the claude CLI needs USER to find its login in the Keychain.
 export USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}"
-export LEMMA_WEB="$RES/web"
 # A Finder-launched app has a bare PATH; the claude CLI may live in any of these.
 export PATH="$RES/bin:$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 export PYTHONHOME="$RES/python"

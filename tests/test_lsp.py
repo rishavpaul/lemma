@@ -8,10 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"
 
-from fastapi.testclient import TestClient  # noqa: E402
-
 from app import main  # noqa: E402
 from app.code import lsp  # noqa: E402
+from tests.support import TestClient
 
 
 class Project(unittest.TestCase):

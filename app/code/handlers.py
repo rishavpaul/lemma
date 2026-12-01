@@ -48,7 +48,7 @@ async def ensure_brief(problem: dict, phase: dict, topics: dict, model: str, cpa
             pipeline._raise(res)
         brief = res["structured"]
         brief["inplace_param"] = int(brief["inplace_param"])
-        brief["starter_code"] = generate.annotate_starter(brief["starter_code"], brief["levels"])
+        brief["starter_code"] = generate.annotate_starter(generate.normalize_indent(brief["starter_code"]), brief["levels"])
         comp = await judge.compile_starter(brief)
         if comp is None:
             break
@@ -70,7 +70,7 @@ async def handle_code_spec(job: dict) -> None:
         return  # another job built it while this one waited
     data = config.load_problems_yaml()
     phase = next((p for p in data["phases"] if p["num"] == problem["phase"]), {"name": "Builds", "why": "Multi-level builds: one class, requirements added in levels."})
-    model, cpath = _model("model_code_gen"), pipeline._settings()[1]
+    model, cpath = _model("model_code_gen"), config.get_setting(db.connect(), "claude_path")
     brief = await ensure_brief(problem, phase, data["topics"], model, cpath)
     schema = generate.load_schema()
     system = config.load_text("code/spec_system_prompt.md")
@@ -211,7 +211,7 @@ async def handle_code_review(job: dict) -> None:
     system = (config.load_text("code/review_system_prompt.md") + "\n\n" + config.load_text("code/review_rubric.md")
               + f"\n\n<gap_tags>\nUse these tags (or other.<short_slug> if none fits):\n{tags}\n</gap_tags>")
     model = rev["requested_model"] or _model("model_code_review")
-    res = await grader.run_claude("code_review", system, payload, schema, model, TIMEOUTS["code_review"], pipeline._settings()[1],
+    res = await grader.run_claude("code_review", system, payload, schema, model, TIMEOUTS["code_review"], config.get_setting(db.connect(), "claude_path"),
                                   lambda r: validate_review(r, schema), {}, web=False)
     if not res["ok"]:
         db.execute("UPDATE code_reviews SET status='failed' WHERE id=?", (rev["id"],))
@@ -262,7 +262,7 @@ async def handle_code_hint(job: dict) -> None:
     schema = config.load_schema("code_hint")
     model = _model("model_code_hint")
     res = await grader.run_claude("code_hint", config.load_text("code/hint_system_prompt.md"), payload, schema, model, TIMEOUTS["code_hint"],
-                                  pipeline._settings()[1], lambda r: None if str(r.get("hint", "")).strip() else "hint must not be empty", {}, web=False)
+                                  config.get_setting(db.connect(), "claude_path"), lambda r: None if str(r.get("hint", "")).strip() else "hint must not be empty", {}, web=False)
     if not res["ok"]:
         db.execute("UPDATE code_hints SET status='failed' WHERE id=?", (h["id"],))
         pipeline._raise(res)

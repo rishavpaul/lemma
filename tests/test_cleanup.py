@@ -8,7 +8,7 @@ from pathlib import Path
 os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"  # never download or load the speech model in tests
 
-from app import config, db, grader, progress, transcribe  # noqa: E402
+from app import config, costs, db, grader, transcribe  # noqa: E402
 
 
 class Cleanup(unittest.TestCase):
@@ -16,7 +16,7 @@ class Cleanup(unittest.TestCase):
     def setUpClass(cls):
         config.ensure_dirs()
         config.seed_config()
-        db.migrate()
+        db.init_schema()
         db.sync_questions()
 
     def _section(self, status):
@@ -75,7 +75,7 @@ class Cleanup(unittest.TestCase):
             os.environ.pop("CLAUDE_CONFIG_DIR")
 
     def test_cost_not_reported_for_free_models(self):
-        c = progress._call_cost("openrouter:x", [{"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 0,
+        c = costs._call_cost("openrouter:x", [{"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 0,
                                                   "cache_creation_tokens": 0, "cost_usd": 0, "duration_s": 1.0}])
         self.assertFalse(c["reported"])
         self.assertEqual(c["total_tokens"], 15)

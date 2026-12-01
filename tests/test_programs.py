@@ -6,9 +6,8 @@ import unittest
 os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"
 
-from fastapi.testclient import TestClient  # noqa: E402
-
 from app import db, main  # noqa: E402
+from tests.support import TestClient
 
 
 class ProgramsTest(unittest.TestCase):
@@ -43,6 +42,18 @@ class ProgramsTest(unittest.TestCase):
         c.delete(f"/api/programs/{pid}")
         self.assertEqual(c.get(f"/api/programs/{pid}").status_code, 404)
         self.assertEqual(db.one("SELECT COUNT(*) n FROM program_items WHERE program_id=?", (pid,))["n"], 0)
+
+    def test_listed_in_order_of_execution(self):
+        c = self.client
+        ids = {}
+        for name, start in (("later", "2031-03-01"), ("undated", None), ("sooner", "2031-01-01")):
+            pid = c.post("/api/programs", json={"name": name}).json()["id"]
+            ids[name] = pid
+            if start:
+                end = start[:8] + "28"
+                c.put(f"/api/programs/{pid}/schedule", json={"start_date": start, "end_date": end})
+        order = [p["name"] for p in c.get("/api/programs").json() if p["id"] in ids.values()]
+        self.assertEqual(order, ["sooner", "later", "undated"])  # by start date, programs without dates last
 
     def test_schedule(self):
         c = self.client

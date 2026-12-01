@@ -8,9 +8,8 @@ import unittest
 os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"
 
-from fastapi.testclient import TestClient  # noqa: E402
-
 from app import db, grader, main  # noqa: E402
+from tests.support import TestClient
 
 CALLS: list[tuple[str, str]] = []
 RESULT = {"overall_score": 3.5, "level_signal": "staff", "answers_the_question": True, "summary": "Strong scope; add numbers.",

@@ -59,30 +59,6 @@
         ]
       }
     },
-    "concepts_to_study": {
-      "type": "array",
-      "description": "The concepts named in concepts_writeup, one entry each. Feeds the study plan.",
-      "items": {
-        "type": "object",
-        "properties": {
-          "concept": {
-            "type": "string"
-          },
-          "why": {
-            "type": "string",
-            "description": "One short sentence."
-          },
-          "resource": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "concept",
-          "why",
-          "resource"
-        ]
-      }
-    },
     "evidence": {
       "type": "array",
       "items": {
@@ -207,7 +183,6 @@
     "gap_summary",
     "concepts_writeup",
     "gaps",
-    "concepts_to_study",
     "evidence",
     "fact_checks",
     "sources",

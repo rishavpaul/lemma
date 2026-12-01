@@ -25,11 +25,6 @@ def session_markdown(p: dict) -> str:
         for k, d in g["dimension_scores"].items():
             L.append(f"| {k.replace('_', ' ')} | {d['score']} | {d['rationale'].replace('|', '/')} |")
         L += ["", "### Strengths"] + [f"- {x}" for x in g["strengths"]]
-        if g["improvements_vs_previous"]:
-            L += ["", "### Improvements vs previous"] + [f"- {x}" for x in g["improvements_vs_previous"]]
-        if g["recurring_patterns_vs_previous"]:
-            L += ["", "### Recurring patterns"] + [f"- {x}" for x in g["recurring_patterns_vs_previous"]]
-        L += ["", "### Study plan"] + [f"{i}. **{x['concept']}** — {x['why']} ({x['resource']})" for i, x in enumerate(p.get("study_plan") or [], 1)]
         L += ["", "### Drill for next session", "", g["drill_for_next_session"], ""]
         f = g.get("interview_focus")
         if f:
@@ -45,7 +40,6 @@ def session_markdown(p: dict) -> str:
         if c:
             money = "not reported" if not c["reported"] else f"≈${c['cost_usd']:.3f}"
             costs.append(f"| {label} | {c['model'] or '?'} | {c['total_tokens']:,} | {money} |")
-    _row("Answer key", (p.get("costs") or {}).get("answer_key"))
     for s in p["sections"]:
         _row(f"{s['ord']}. {s['title']}", (s.get("cost") or {}).get("grade"))
         _row(f"{s['ord']}. {s['title']}: probe question", (s.get("cost") or {}).get("probe"))

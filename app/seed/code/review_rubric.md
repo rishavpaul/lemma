@@ -12,7 +12,7 @@ Hire signal: `strong_no` below 1.5, `lean_no` below 2.5, `lean_hire` below 3.25,
 - 1: Fails visible examples, or passes only the trivial path; edge cases (empty, single element, duplicates, limits) not considered.
 - 2: Passes the examples and most edges; a few hidden-case failures, or correct only after debugging with the judge.
 - 3: Correct on all cases first or second run; the edges are visibly handled in the code (guards, sentinels), not by luck; overflow, aliasing and mutation of inputs considered.
-- 4: Correct, and the code states or enforces its invariants (comments on the loop invariant, asserts, early validation); no hidden assumptions about input.
+- 4: Correct, and the code is built so its invariants hold by construction; no hidden assumptions about input.
 
 ### algorithm_and_complexity
 - 1: Brute force where an optimal one is expected, or the wrong pattern; times out on the stress case.
@@ -34,10 +34,11 @@ Hire signal: `strong_no` below 1.5, `lean_no` below 2.5, `lean_hire` below 3.25,
 (For single-function problems this is judged on how the solution is decomposed and how it would absorb the follow-up from the problem note.)
 
 ### production_awareness
+Judge only what the problem itself raises (concurrency, memory growth, failure). Comments, logging, metrics and extra validation are never evidence either way: nobody writes them in an interview.
 - 1: No validation, no thought about failure, memory growth or concurrent callers.
 - 2: Basic validation; failure modes noticed only when asked.
-- 3: Validates inputs and states what is returned on bad input; names memory bounds (what grows without limit), thread safety, idempotency and observability where the problem touches them, even when not implemented.
-- 4: Chooses the right guarantee for each (atomicity, ordering, eviction, back-pressure), shows how it would be monitored, and names the operational cost.
+- 3: Handles failure and bad input where the problem raises it; keeps memory bounded where it could grow without limit; gets thread safety right where the problem is about concurrent callers.
+- 4: Chooses the right guarantee for each (atomicity, ordering, eviction, back-pressure) and can name its cost.
 
 ### communication
 Judge only the written explanation of the approach if one was given. If none was given, set `assessed: false`: it is left out of the overall score and its absence is never a gap.

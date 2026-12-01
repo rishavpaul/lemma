@@ -17,17 +17,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import (
-    articles,
-    auth,
     behavioral,
     config,
+    costs,
     db,
+    decks,
     export,
     grader,
     jobs,
-    pipeline,
+    pipeline,  # noqa: F401 (registers design job handlers)
     programs,
-    progress,
     providers,
     transcribe,
     tts,
@@ -55,12 +54,11 @@ async def lifespan(app: FastAPI):
     copied = config.seed_config()
     if copied:
         log.info("seeded config files: %s", copied)
-    auth.get_token()
-    version = db.migrate()
+    db.init_schema()
     db.sync_questions()
     db.sync_problems()
     db.sync_behavioral()
-    log.info("db ready, schema version %s", version)
+    log.info("db ready")
     swept = transcribe.sweep_audio()
     if swept:
         log.info("removed %d stale audio file(s)/folder(s)", swept)
@@ -78,8 +76,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Lemma", lifespan=lifespan)
-app.middleware("http")(auth.middleware)
-app.include_router(auth.router)
 
 
 @app.get("/api/health")
@@ -149,26 +145,6 @@ def _latest_job(job_type: str, ref_id: int) -> dict | None:
                   "ORDER BY id DESC LIMIT 1", (job_type, ref_id))
 
 
-def research_status(question_id: int) -> dict:
-    done = db.one("SELECT id,created_at,model,grounding_warning FROM research WHERE question_id=? AND status='done' "
-                  "ORDER BY id DESC LIMIT 1", (question_id,))
-    job = _latest_job("research", question_id)
-    if job and job["status"] in ("queued", "running"):
-        state = "researching"
-    elif done:
-        state = "ready"
-    elif job and job["status"] in ("failed", "pending_retry"):
-        state = "failed"
-    else:
-        state = "none"
-    return {"state": state, "job": job, "brief": done}
-
-
-def ensure_research(question_id: int) -> None:
-    if not db.one("SELECT 1 FROM research WHERE question_id=? AND status='done'", (question_id,)):
-        jobs.enqueue("research", question_id)
-
-
 def session_payload(sid: int) -> dict:
     ses = db.one("SELECT * FROM sessions WHERE id=?", (sid,))
     if not ses:
@@ -182,27 +158,25 @@ def session_payload(sid: int) -> dict:
         sec["diagram"] = diagram_mod.normalize(json.loads(sec.pop("diagram_json"))) if sec.get("diagram_json") else None
         sec["title"] = fw.get(sec["key"], {}).get("title", sec["key"])
         sec["cover"] = fw.get(sec["key"], {}).get("cover", [])
-        g = db.one("SELECT id,model,status,result_json,duration_s,created_at,raw_response FROM section_grades "
+        g = db.one("SELECT id,model,status,result_json,duration_s,created_at FROM section_grades "
                    "WHERE section_id=? AND status='done' ORDER BY id DESC LIMIT 1", (sec["id"],))
-        sec["cost"] = progress.section_costs(sec["id"], g["model"] if g else None, g["raw_response"] if g else None)
+        sec["cost"] = costs.section_costs(sec["id"], g["model"] if g else None)
         sec["grade"] = json.loads(g["result_json"]) if g else None
         sec["grade_meta"] = {k: g[k] for k in ("id", "model", "duration_s", "created_at")} if g else None
         sec["transcribe_job"] = _latest_job("transcribe", sec["id"])
         sec["grade_job"] = _latest_job("grade_section", sec["id"])
         sec["probe"] = db.one("SELECT question,hint,answer,model,created_at,answered_at FROM probes WHERE section_id=?", (sec["id"],))
         sec["probe_job"] = _latest_job("probe", sec["id"])
-    sg = db.one("SELECT id,model,status,result_json,duration_s,created_at,raw_response FROM session_grades "
+    sg = db.one("SELECT id,model,status,result_json,duration_s,created_at FROM session_grades "
                 "WHERE session_id=? AND status='done' ORDER BY id DESC LIMIT 1", (sid,))
     return {
         "session": {k: v for k, v in ses.items() if k != "diagram_json"}, "question": q, "sections": secs,
         "diagram": diagram_mod.normalize(json.loads(ses["diagram_json"])) if ses.get("diagram_json") else diagram_mod.empty_diagram(),
-        "study_plan": progress.study_plan(secs),
-        "research": research_status(ses["question_id"]),
         "grade": json.loads(sg["result_json"]) if sg else None,
         "grade_meta": {k: sg[k] for k in ("id", "model", "duration_s", "created_at")} if sg else None,
         "grade_job": _latest_job("grade_session", sid),
-        "usage": progress.session_usage(sid),
-        "costs": progress.session_costs(sid, ses["question_id"], sg["model"] if sg else None, sg["raw_response"] if sg else None),
+        "usage": costs.session_usage(sid),
+        "costs": costs.session_costs(sid, sg["model"] if sg else None),
     }
 
 
@@ -216,11 +190,12 @@ class NewQuestion(BaseModel):
 @app.get("/api/questions")
 async def list_questions(include_hints: bool = False):
     out = []
-    for q in db.rows("SELECT * FROM questions ORDER BY is_custom, id"):
+    imported = decks.question_ids_with_decks()
+    for q in db.rows("SELECT q.* FROM questions q ORDER BY q.is_custom, q.id"):
+        q["has_deck"] = q["id"] in imported
         q["stresses"] = json.loads(q.pop("stresses_json") or "[]")
         if not include_hints:
             q.pop("crux_hints", None)
-        q["has_research"] = bool(db.one("SELECT 1 FROM research WHERE question_id=? AND status='done'", (q["id"],)))
         stats = db.one("SELECT COUNT(*) n, MAX(started_at) last FROM sessions WHERE question_id=?", (q["id"],))
         q["attempts"] = stats["n"]
         last = db.one("SELECT g.result_json FROM session_grades g JOIN sessions s ON s.id=g.session_id "
@@ -253,12 +228,8 @@ class NewSession(BaseModel):
 
 @app.post("/api/sessions")
 async def create_session(body: NewSession):
-    reason = None
     if body.question_id:
         qid = _question(body.question_id)["id"]
-    elif body.mode == "suggested":
-        sug = progress.suggest()
-        qid, reason = sug["question_id"], sug["reason"]
     elif body.mode == "random":
         qid = random.choice(db.rows("SELECT id FROM questions"))["id"]
     else:
@@ -271,8 +242,7 @@ async def create_session(body: NewSession):
         conn.execute("INSERT INTO sections(session_id,key,ord,budget_sec) VALUES(?,?,?,?)",
                      (sid, sec["key"], i + 1, sec["budget_sec"]))
     conn.commit()
-    ensure_research(qid)
-    return {"id": sid, "question_id": qid, "reason": reason}
+    return {"id": sid, "question_id": qid}
 
 
 @app.get("/api/sessions")
@@ -387,13 +357,10 @@ class ProbeAnswer(BaseModel):
 
 @app.post("/api/sessions/{sid}/sections/{key}/probe")
 async def start_probe(sid: int, key: str):
-    """Ask the interviewer to probe this (saved) section. One probe per section; needs the answer key."""
+    """Ask the interviewer to probe this (saved) section. One probe per section."""
     sec = _section(sid, key)
     if sec["status"] != "saved":
         raise HTTPException(400, "save the section first")
-    ses = db.one("SELECT question_id FROM sessions WHERE id=?", (sid,))
-    if not pipeline.latest_brief(ses["question_id"]):
-        raise HTTPException(409, "The answer key is still being prepared. Try again in a moment.")
     row = db.one("SELECT question FROM probes WHERE section_id=?", (sec["id"],))
     if row and row["question"]:
         raise HTTPException(409, "this section was already probed")
@@ -449,80 +416,6 @@ async def finish_session(sid: int):
     return {"job_id": jobs.enqueue("grade_session", sid)}
 
 
-# ---- improvement areas -----------------------------------------------------------------
-
-class ImprovementBody(BaseModel):
-    session_ids: list[int] | None = None  # which graded sessions to review; default: the last k
-    k: int = 5
-    model: str = "default"
-    force: bool = False
-
-
-def _improvement_row(r: dict | None) -> dict | None:
-    if not r:
-        return None
-    job = db.one("SELECT id, status, error, error_kind FROM jobs WHERE type='improvement' AND ref_id=? ORDER BY id DESC LIMIT 1", (r["id"],))
-    return {"id": r["id"], "k": r["k"], "status": r["status"], "created_at": r["created_at"], "model": r["model"] or r["requested_model"],
-            "session_ids": json.loads(r["session_ids_json"]), "result": json.loads(r["result_json"]) if r["result_json"] else None,
-            "job": job}
-
-
-@app.post("/api/improvements")
-async def create_improvement(body: ImprovementBody):
-    if body.model != "default" and body.model not in config.MODEL_CHOICES and not body.model.startswith("claude-") \
-            and not providers.valid_model_setting(body.model):
-        raise HTTPException(400, "unknown model")
-    graded = [s["id"] for s in progress.graded_sessions()]
-    if body.session_ids is None:
-        if not 1 <= body.k <= 20:
-            raise HTTPException(400, "k must be between 1 and 20")
-        wanted = graded[-body.k:]
-    else:
-        wanted = [i for i in graded if i in set(body.session_ids)]
-    if not wanted:
-        raise HTTPException(400, "pick at least one graded session")
-    if len(wanted) > 20:
-        raise HTTPException(400, "pick at most 20 sessions")
-    model = pipeline.improvement_model(None if body.model == "default" else body.model)
-    if not body.force:  # same sessions and model already reviewed: reuse it instead of paying for another call
-        cached = db.one("SELECT * FROM improvement_reports WHERE status='done' AND session_ids_json=? AND model=? ORDER BY id DESC LIMIT 1",
-                        (json.dumps(wanted), model))
-        if cached:
-            return _improvement_row(cached)
-    rid = db.execute("INSERT INTO improvement_reports(k,session_ids_json,status,requested_model,created_at) VALUES(?,?,'queued',?,?)",
-                     (len(wanted), json.dumps(wanted), None if body.model == "default" else body.model, time.time()))
-    jobs.enqueue("improvement", rid)
-    return _improvement_row(db.one("SELECT * FROM improvement_reports WHERE id=?", (rid,)))
-
-
-@app.get("/api/improvements/latest")
-async def latest_improvement(session_id: int | None = None):
-    """The newest report; with session_id, the newest one made for exactly that session (the report page)."""
-    for r in db.rows("SELECT * FROM improvement_reports ORDER BY id DESC"):
-        if session_id is None or json.loads(r["session_ids_json"]) == [session_id]:
-            return _improvement_row(r)
-    return None
-
-
-@app.get("/api/improvements/{rid}")
-async def get_improvement(rid: int):
-    r = _improvement_row(db.one("SELECT * FROM improvement_reports WHERE id=?", (rid,)))
-    if not r:
-        raise HTTPException(404, "report not found")
-    return r
-
-
-@app.delete("/api/improvements/{rid}")
-async def delete_improvement(rid: int):
-    if not db.one("SELECT 1 FROM improvement_reports WHERE id=?", (rid,)):
-        raise HTTPException(404, "report not found")
-    if db.one("SELECT 1 FROM jobs WHERE type='improvement' AND ref_id=? AND status='running'", (rid,)):
-        raise HTTPException(409, "This review is still running. Try again in a moment.")
-    db.execute("DELETE FROM jobs WHERE type='improvement' AND ref_id=?", (rid,))
-    db.execute("DELETE FROM improvement_reports WHERE id=?", (rid,))
-    return {"ok": True}
-
-
 @app.get("/api/jobs/{job_id}")
 async def job_status(job_id: int):
     j = jobs.get_job(job_id)
@@ -557,7 +450,7 @@ async def delete_session(sid: int):
     for sec in secs:
         conn.execute("DELETE FROM jobs WHERE type IN ('transcribe','grade_section','probe') AND ref_id=?", (sec,))
     conn.execute("DELETE FROM jobs WHERE type='grade_session' AND ref_id=?", (sid,))
-    conn.execute("DELETE FROM sessions WHERE id=?", (sid,))  # sections, grades, gaps cascade
+    conn.execute("DELETE FROM sessions WHERE id=?", (sid,))  # sections, grades and probes cascade
     conn.commit()
     import shutil
     shutil.rmtree(config.AUDIO_DIR / str(sid), ignore_errors=True)
@@ -565,58 +458,27 @@ async def delete_session(sid: int):
     return {"ok": True}
 
 
-app.include_router(articles.router)
 app.include_router(code_routes.router)
 app.include_router(programs.router)
 app.include_router(behavioral.router)
-
-
-@app.get("/api/questions/suggest")
-async def suggest_question():
-    return progress.suggest()
+app.include_router(decks.router)
 
 
 @app.get("/api/usage")
 async def get_usage():
-    return progress.usage()
+    return costs.usage()
 
 
 @app.get("/api/plan_usage")
 async def get_plan_usage():
-    return progress.plan_usage()
+    return costs.plan_usage()
 
 
 @app.post("/api/plan_usage/refresh")
 async def refresh_plan_usage():
     """Run the tiny health call (a few tokens) to pull a fresh plan-limit snapshot."""
     await grader.check_health()
-    return progress.plan_usage()
-
-
-@app.get("/api/progress")
-async def get_progress():
-    return progress.progress()
-
-
-# ---- research --------------------------------------------------------------------
-
-@app.get("/api/questions/{qid}/research")
-async def get_research(qid: int):
-    q = _question(qid)
-    st = research_status(qid)
-    row = db.one("SELECT brief_json,brief_md,model,grounding_warning,created_at FROM research WHERE question_id=? "
-                 "AND status='done' ORDER BY id DESC LIMIT 1", (qid,))
-    brief = json.loads(row["brief_json"]) if row else None
-    return {"question": q["title"], "state": st["state"], "job": st["job"], "brief": brief,
-            "brief_md": row["brief_md"] if row else None, "model": row["model"] if row else None,
-            "grounding_warning": row["grounding_warning"] if row else None,
-            "created_at": row["created_at"] if row else None}
-
-
-@app.post("/api/questions/{qid}/research/refresh")
-async def refresh_research(qid: int):
-    _question(qid)
-    return {"job_id": jobs.enqueue("research", qid)}
+    return costs.plan_usage()
 
 
 class Regrade(BaseModel):
@@ -715,7 +577,7 @@ async def use_provider_for_grading(name: str):
 # ---- UI --------------------------------------------------------------------------------
 
 # The bundled app (and `STATIC_EXPORT=1 npm run build`) serves the exported UI from this same process.
-WEB_DIR = Path(os.environ.get("LEMMA_WEB") or Path(__file__).resolve().parent.parent / "web" / "out")
+WEB_DIR = Path(__file__).resolve().parent.parent / "web" / "out"
 
 if (WEB_DIR / "index.html").exists():
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

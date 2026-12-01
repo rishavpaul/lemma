@@ -137,8 +137,9 @@ def spread(items: list[dict], days: list[str], weekend_weight: float = 1.0) -> l
 
 @router.get("")
 async def list_programs():
+    """In the order you will work through them: by start date, then programs without dates (oldest first)."""
     sources = _sources()
-    return [_summary(p, _items(p["id"], sources)) for p in db.rows("SELECT * FROM programs ORDER BY id")]
+    return [_summary(p, _items(p["id"], sources)) for p in db.rows("SELECT * FROM programs ORDER BY start_date IS NULL, start_date, id")]
 
 
 @router.post("")

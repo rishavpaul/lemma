@@ -11,10 +11,9 @@ import unittest
 os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"
 
-from fastapi.testclient import TestClient  # noqa: E402
-
 from app import config, db, grader, main  # noqa: E402
 from app.code import compare, generate, handlers, judge, runner  # noqa: E402
+from tests.support import TestClient
 
 HAVE_JAVA = runner.find_java()["ok"]
 needs_java = unittest.skipUnless(HAVE_JAVA, "no JDK")
@@ -195,11 +194,11 @@ class Queue(unittest.TestCase):
     def test_problem_building_never_starves_grading(self):
         from app import jobs
         config.ensure_dirs()
-        db.migrate()
+        db.init_schema()
         db.connect().execute("DELETE FROM jobs")
         db.connect().commit()
         db.execute("INSERT INTO jobs(type,ref_id,created_at) VALUES('code_spec',1,0)")
-        later = db.execute("INSERT INTO jobs(type,ref_id,created_at) VALUES('research',999,0)")
+        later = db.execute("INSERT INTO jobs(type,ref_id,created_at) VALUES('grade_session',999,0)")
         claimed = jobs._claim(jobs.GENERAL_TYPES)
         self.assertEqual(claimed["id"], later)  # queued after the build job, but claimed first
         db.connect().execute("DELETE FROM jobs")
@@ -211,7 +210,7 @@ class Background(unittest.TestCase):
     def test_attempt_before_tests(self):
         config.ensure_dirs()
         config.seed_config()
-        db.migrate()
+        db.init_schema()
         slug = "two-sum-demo"
         pid = db.execute("INSERT INTO problems(slug,num,title,phase,ord,track,difficulty,tags_json,note,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
                          (slug, 1, "Count evens", 1, 9999, "core", "Easy", "[]", "n", time.time()))
@@ -263,6 +262,10 @@ class Judge(unittest.TestCase):
         self.assertNotIn("Map;", out)
         self.assertEqual(out.count("\n"), code.count("\n"))
         self.assertEqual(judge.add_missing_imports("import java.util.*;\nclass A { List<Integer> a; }"), "import java.util.*;\nclass A { List<Integer> a; }")
+        out = judge.add_missing_imports("class A { ReentrantLock l; Condition c; Semaphore s; AtomicBoolean b; }")
+        for imp in ("java.util.concurrent.locks.ReentrantLock", "java.util.concurrent.locks.Condition", "java.util.concurrent.Semaphore",
+                    "java.util.concurrent.atomic.AtomicBoolean"):
+            self.assertIn(f"import {imp};", out)
         self.assertEqual(judge.add_missing_imports("class Stack {}\nclass A { Stack s; }"), "class Stack {}\nclass A { Stack s; }")
 
     def test_function_and_errors(self):
@@ -383,7 +386,7 @@ class Flow(unittest.TestCase):
         with TestClient(main.app) as c:
             self.assertTrue(c.get("/api/code/status").json()["java_ok"])
             road = c.get("/api/code/roadmap").json()
-            self.assertEqual(road["stats"]["total"], 160)
+            self.assertEqual(road["stats"]["total"], 169)
             self.assertEqual(len(road["phases"]), 20)  # 19 phases + the builds
             self.assertEqual(c.post(f"/api/code/problems/{slug}/attempts", json={}).status_code, 409)  # nothing written yet
             self.assertEqual(c.post("/api/code/generate", json={"slugs": [slug]}).json()["queued"], 1)
@@ -402,6 +405,27 @@ class Flow(unittest.TestCase):
             self.assertEqual(c.post(f"/api/code/attempts/{aid}/review", json={}).status_code, 200)  # a run exists, so a review can start
             hint = c.post(f"/api/code/attempts/{aid}/hint").json()
             self.assertEqual((hint["hint"], hint["remaining"]), ("h1", 2))
+            # Rerun judges only the picked cases, and is not a run: a hidden case opens up once this attempt has failed it.
+            url = f"/api/code/attempts/{aid}/rerun"
+            with db.connect() as conn:
+                stored = json.loads(conn.execute("SELECT cases_json FROM problem_specs ORDER BY id DESC LIMIT 1").fetchone()[0])
+            hidden = next(x["id"] for x in stored if x["kind"] == "random" and x["level"] == 1)
+            later = next(x["id"] for x in stored if x["level"] > 1)
+            visible = r["verdict"]["cases"][0]["id"]
+            for bad in ([], ["nope"], [later], [hidden], [visible, hidden]):
+                self.assertEqual(c.post(url, json={"code": starter, "case_ids": bad}).status_code, 404, bad)
+            one = c.post(url, json={"code": STAGED, "case_ids": [visible]}).json()["verdict"]
+            self.assertEqual(([x["id"] for x in one["cases"]], one["status"]), ([visible], "passed"))
+            s = c.post(f"/api/code/attempts/{aid}/run", json={"code": starter, "kind": "submit"}).json()["verdict"]
+            hidden = next(x["id"] for x in s["cases"] if x["kind"] == "random" and not x["passed"])
+            before = c.get(f"/api/code/attempts/{aid}").json()
+            one = c.post(url, json={"code": STAGED, "case_ids": [hidden]}).json()["verdict"]
+            self.assertEqual((one["passed"], one["total"], one["cases"][0]["id"]), (1, 1, hidden))
+            self.assertIn("input", one["cases"][0])
+            self.assertEqual(c.post(url, json={"code": "class {", "case_ids": [hidden]}).json()["verdict"]["status"], "compile_error")
+            after = c.get(f"/api/code/attempts/{aid}").json()
+            for k in ("last_run", "level", "status", "rating", "hints_used"):
+                self.assertEqual(before[k], after[k])
             # Levels are groups of tests: each passing submit unlocks the next level's tests; passing level 4 solves the problem.
             unlocked = []
             for _ in range(4):
@@ -551,19 +575,6 @@ class ReviewEdits(unittest.TestCase):
         self.assertIn("overlaps", r["comments"][1]["edit_problem"])
 
 
-class ReviewUpgrade(unittest.TestCase):
-    def test_old_reviews_become_comments(self):
-        from app.code import review_edits
-        old = {"summary": "s", "issues": [{"severity": "high", "title": "t", "detail": "d", "quote": "return n;", "fix": "f"}],
-               "staff_gaps": [{"area": "a", "gap": "g", "what_staff_does": "w"}], "improvements": [{"title": "i", "why": "y", "code": "x();"}]}
-        new = review_edits.upgrade(old, COUNT_EVEN)
-        self.assertNotIn("issues", new)
-        self.assertEqual([c["kind"] for c in new["comments"]], ["bug", "staff_gap", "clarity"])
-        self.assertEqual(new["comments"][0]["line_start"], 3)
-        self.assertTrue(all(c["edit"] is None for c in new["comments"]))
-        self.assertIs(review_edits.upgrade(new, COUNT_EVEN), new)  # already in the new format
-
-
 class Stages(unittest.TestCase):
     def test_regular_problems_can_have_levels(self):
         db.sync_problems()
@@ -579,6 +590,13 @@ class Stages(unittest.TestCase):
 
 
 class StarterLabels(unittest.TestCase):
+    def test_indent_is_normalized_to_four_spaces(self):
+        four = "class C {\n\n    /**\n     * Doc.\n     */\n    int get() {\n        return 0;\n    }\n}\n"
+        two = "class C {\n\n  /**\n   * Doc.\n   */\n  int get() {\n    return 0;\n  }\n}\n"
+        tabs = "class C {\n\n\t/**\n\t * Doc.\n\t */\n\tint get() {\n\t\treturn 0;\n\t}\n}\n"
+        for src in (four, two, tabs):
+            self.assertEqual(generate.normalize_indent(src), four)
+
     def test_each_stub_is_labelled_with_its_level(self):
         starter = ("class C {\n    public C(int n) {}\n    public int get(int k) { return 0; }\n    // Level 2\n"
                    "    public void put(int k, int v) {}\n    public void put(int k, int v, int ttl) {}\n    public List<Map<String, Integer>> dump() { return null; }\n}")

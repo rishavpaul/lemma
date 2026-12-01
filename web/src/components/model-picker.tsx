@@ -21,8 +21,8 @@ const fmtModel = (m: ModelInfo) =>
   `${m.id}${m.free ? " (free)" : m.price != null ? ` ($${m.price.toFixed(2)}/M)` : ""}`;
 
 /** Provider + model chooser. `value` is "opus" | "openrouter:vendor/model" | "groq:model" (| "default" when allowDefault). */
-export function ModelPicker({ value, onChange, providers, claudeOnly, allowDefault, compact }: {
-  value: string; onChange: (v: string) => void; providers: Providers | null; claudeOnly?: boolean; allowDefault?: boolean; compact?: boolean;
+export function ModelPicker({ value, onChange, providers, allowDefault, compact }: {
+  value: string; onChange: (v: string) => void; providers: Providers | null; allowDefault?: boolean; compact?: boolean;
 }) {
   const isDefault = allowDefault && value === "default";
   const { provider, model } = isDefault ? { provider: "default", model: "" } : splitModel(value);
@@ -48,7 +48,7 @@ export function ModelPicker({ value, onChange, providers, claudeOnly, allowDefau
         <select className={cls + (compact ? "" : " w-36 shrink-0")} value={provider} onChange={(e) => pickProvider(e.target.value)} aria-label="Provider">
           {allowDefault && <option value="default">Default models</option>}
           <option value="claude">Claude</option>
-          {!claudeOnly && Object.entries(providers ?? { openrouter: { label: "OpenRouter" }, groq: { label: "Groq" } }).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+          {Object.entries(providers ?? { openrouter: { label: "OpenRouter" }, groq: { label: "Groq" } }).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
         </select>
         {provider === "claude" && (
           <select className={cls + (compact ? "" : " min-w-0 flex-1")} value={model} onChange={(e) => onChange(e.target.value)} aria-label="Model">

@@ -5,16 +5,15 @@ one shell, streak and settings. In the UI, design is amber (`--signal`), code is
 The UI is set like a mathematics paper: STIX Two Text for headlines and reading, Schibsted Grotesk for controls, monospace
 only for real code; theorem-style statements (`Statement`), the end-of-proof mark `Tomb` for done things, surfaces told apart by
 tone (no borders, shadows, gradients, pills or tiny uppercase labels). Tokens and rules are in `web/src/app/globals.css`.
-The data folder is `~/Lemma` (copied from `~/SystemDesignCoach` on first launch by `config.migrate_legacy_data`). More detail in [DEVELOPMENT.md](DEVELOPMENT.md).
+The data folder is `~/Lemma`. More detail in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Features
 
 - Answer out loud, one section at a time, through a fixed five-part framework (`app/seed/framework.yaml`).
 - Local speech-to-text (mlx-whisper); the user edits the transcript before grading.
 - Excalidraw canvas for diagrams, sent to the grader as text.
-- A web-researched reference brief per question, then per-section grades, gaps and an overall grade.
-- Follow-up probes, session reports with markdown export, and a Progress page that tracks gaps across sessions.
-- Articles (`app/articles.py`, `/articles/`): explainer articles grouped by design problem; Explain picks an existing article or writes one.
+- Full and Interactive design mock interviews with section grades, gaps and an overall grade. Interactive mode offers follow-up probes and spoken feedback.
+- Session reports with markdown export.
 - Code (`app/code/`, `/code/`): a second vertical for coding interviews, driven by the 160-problem roadmap in `app/seed/problems.yaml`.
   See "Coding vertical" below.
 - Behavioral (`app/behavioral.py`, `/behavioral/`): leadership questions by competency (`app/seed/behavioral.yaml`, synced by slug), reusable
@@ -22,6 +21,11 @@ The data folder is `~/Lemma` (copied from `~/SystemDesignCoach` on first launch 
   `app/seed/behavioral/`, schema `behavioral_review.json`). An off-topic answer is capped at 2.0 in code.
 - Programs (`app/programs.py`, `/programs/`): named sets of code, design and behavioral items, with optional dates and a planned day per item.
   "Spread" plans items in order by rough effort (design 2, Hard 1.5, Medium 1, behavioral 0.5), optionally heavier on weekends.
+- Learn (`app/decks.py`, `app/deck_chat.py`, `/learn/`): 12 hand-built design decks (one self-contained HTML page per question, in
+  `app/seed/decks/`) shown in a sandboxed iframe. The served page gets a small bridge script that reports the slide on screen and
+  handles `F` (full screen). Per deck, Lemma remembers the last and furthest slide (`deck_progress`, shown as progress and "continue") and
+  voice or typed notes tied to a slide (`deck_notes`). A study partner (the `claude` CLI, read-only Read/Grep/Glob over per-slide text files
+  under `~/Lemma/deck-text/`) answers questions about the current slide; the `model_deck_chat` setting picks the model.
 - Grading through the `claude` CLI (Pro login), OpenRouter or Groq, chosen per task; Usage page shows calls, tokens and cost.
 
 ## Architecture
@@ -33,16 +37,12 @@ Next.js UI (web/) ──/api──► FastAPI (app/main.py) ──► SQLite (~/
                                   └──► transcribe.py (ffmpeg + mlx-whisper)
 ```
 
-- `app/`: Python backend. `jobs.py` is a persistent queue (restart-safe); `pipeline.py` has the `research`, `grade_section`
-  and `grade_session` handlers; `grader.py` is the only place a model is called; `config.py` seeds user config from `app/seed/`.
+- `app/`: Python backend. `jobs.py` is a persistent queue (restart-safe); `pipeline.py` has the `grade_section`, `grade_session` and
+  `probe` handlers; `grader.py` is the only place a model is called; `config.py` seeds user config from `app/seed/`.
 - `web/`: Next.js App Router + Tailwind + shadcn/ui. Read `web/AGENTS.md` first (this Next.js has breaking changes).
   Static export means no dynamic routes: use `/session/?id=3`.
 - `app/desktop.py` + `packaging/`: pywebview shell and `build_app.sh`, which produce `Lemma.app` / `.dmg`
   (no Node in the shipped app; FastAPI serves the exported UI).
-- Phone access: `scripts/mobile.sh` publishes the API over `tailscale serve` (see `docs/mobile.md`). `app/auth.py` requires a shared token
-  only for proxied requests (forwarding headers present); direct localhost requests, i.e. the desktop app and `run.sh`, are trusted.
-  `mobile.sh` builds the UI into `web/.next-export` (served via `LEMMA_WEB`), separate from `.next` and `out`, and shares port 8765
-  with `run.sh`. It is not a service: it needs rerunning after a reboot (see "Keeping it running" in `docs/mobile.md`).
 - Read-aloud: `app/tts.py` (Kokoro via `kokoro-onnx`, system espeak-ng from Homebrew; never the bundled espeak wheel, it aborts the process)
   serves `POST /api/tts`; `web/src/lib/speech.ts` is the one player (Mac voice, browser voice as fallback). Tests set `LEMMA_TTS=0`
   so they never download the model. Interactive sessions (`show_feedback_live`) also ask the grader for `spoken_feedback`.
@@ -87,6 +87,8 @@ Next.js UI (web/) ──/api──► FastAPI (app/main.py) ──► SQLite (~/
   candidate's file and records the call stack, locals and reachable objects (JDK collections read from their fields, so no code runs in
   the program), plus return values and exceptions; capped at `runner.TRACE_MAX_STEPS`. `POST /attempts/{id}/trace`; the Debug tab
   replays it with breakpoints from the editor gutter. It does not count as a run and does not affect the rating.
+- Rerun: `POST /attempts/{id}/rerun` judges only the failed cases picked in Results, showing them in full. Hidden cases can be picked only
+  once the attempt has failed them. Like the debugger, it is not recorded as a run.
 - Needs a JDK (`javac`). Tests in `tests/test_code.py` skip the Java parts without one.
 
 ## Making changes locally
@@ -106,6 +108,6 @@ cd web && npm run lint && npx tsc --noEmit
   and sessions keep their section keys, so a framework change breaks in-progress sessions.
 - Tests use a fake provider server; no keys, network or Whisper needed. Add a test for behavior changes.
 - UI changes: click through Home, a session, the report, Settings and Usage; static export is stricter than the dev server.
-- `db.py` schema changes need a `user_version` migration; try it on a copy of a real `coach.db` via `LEMMA_HOME`.
+- `db.py` initializes the current schema directly. Test schema changes with a fresh scratch `LEMMA_HOME`.
 - Prompt or rubric changes: re-grade a saved session before and after and compare scores.
 - Shipping the app: `./packaging/build_app.sh` (see DEVELOPMENT.md).

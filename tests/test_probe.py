@@ -1,21 +1,20 @@
 """Probe flow with the model call stubbed. Run: .venv/bin/python -m unittest discover tests"""
-import json
 import os
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"  # never download or load the speech model in tests
 
-from fastapi.testclient import TestClient  # noqa: E402
-
 from app import db, grader, main, prompts  # noqa: E402
+from tests.support import TestClient
 
 CALLS: list[tuple[str, str]] = []
 
 
-async def fake_run_claude(kind, system, payload, schema, model, timeout, cpath="", validator=None, ref=None):
+async def fake_run_claude(kind, system, payload, schema, model, timeout, cpath="", validator=None, ref=None, web=True):
     CALLS.append((kind, payload))
     return {"ok": True, "structured": {"question": "What if the cache dies?", "hint": "Think about stampedes."},
             "raw": {}, "duration_s": 0.1, "error_kind": None, "error": None}
@@ -23,8 +22,8 @@ async def fake_run_claude(kind, system, payload, schema, model, timeout, cpath="
 
 class ProbeFlow(unittest.TestCase):
     def test_flow(self):
-        grader.run_claude = fake_run_claude
-        with TestClient(main.app) as c:
+        CALLS.clear()
+        with patch.object(grader, "run_claude", fake_run_claude), TestClient(main.app) as c:
             qid = c.get("/api/questions").json()
             qid = (qid["questions"] if isinstance(qid, dict) else qid)[0]["id"]
             sid = c.post("/api/sessions", json={"question_id": qid}).json()["id"]
@@ -33,11 +32,6 @@ class ProbeFlow(unittest.TestCase):
             for i, s in enumerate(secs[:4]):
                 db.execute("UPDATE sections SET status='saved', transcript_edited=? WHERE id=?", (f"answer {i + 1}", s["id"]))
             url = lambda i: f"/api/sessions/{sid}/sections/{keys[i]}/probe"
-
-            # needs the answer key
-            self.assertEqual(c.post(url(1)).status_code, 409)
-            db.execute("INSERT INTO research(question_id,status,brief_json,brief_md,model,created_at) VALUES(?,?,?,?,?,?)",
-                       (qid, "done", json.dumps({"k": 1}), "", "t", time.time()))
 
             def probed(i):
                 self.assertEqual(c.post(url(i)).status_code, 200)
@@ -100,7 +94,7 @@ class ProbeFlow(unittest.TestCase):
                               {"title": "K", "text": "x", "budget_sec": 60})
         self.assertIn("Candidate's answer: A", txt)
         self.assertIn("less credit", txt)
-        h = prompts.holistic([{"title": "E", "text": "t", "probe": probe, "budget_sec": 60, "grade": None}], [])
+        h = prompts.holistic([{"title": "E", "text": "t", "probe": probe, "budget_sec": 60, "grade": None}])
         self.assertIn("Candidate's answer: A", h)
 
 
@@ -109,12 +103,10 @@ if __name__ == "__main__":
 
 
 class StableContext(unittest.TestCase):
-    def test_brief_lives_in_stable_context_not_payload(self):
+    def test_stable_context_is_byte_stable(self):
         q = {"title": "T", "prompt": "P", "crux_hints": ""}
-        brief = {"summary": "BRIEFMARK"}
-        ctx = prompts.stable_context(q, brief, {"tags": {"a.b": "desc"}})
-        self.assertIn("BRIEFMARK", ctx)
+        ctx = prompts.stable_context(q, {"tags": {"a.b": "desc"}})
         self.assertIn("a.b: desc", ctx)
-        self.assertEqual(ctx, prompts.stable_context(q, brief, {"tags": {"a.b": "desc"}}))  # byte-stable, or the cache misses
+        self.assertEqual(ctx, prompts.stable_context(q, {"tags": {"a.b": "desc"}}))  # or the prompt cache misses
         fw = {"key": "k", "title": "K", "cover": ["c"], "staff_bar": "bar"}
-        self.assertNotIn("BRIEFMARK", prompts.section(fw, "anchors", [], {"title": "K", "text": "x", "budget_sec": 60}))
+        self.assertNotIn("<reference_interview>", prompts.section(fw, "anchors", [], {"title": "K", "text": "x", "budget_sec": 60}))

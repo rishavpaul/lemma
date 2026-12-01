@@ -198,7 +198,7 @@ async def handle_review(job: dict) -> None:
     model = config.get_setting(db.connect(), "model_behavioral")
     db.execute("UPDATE behavioral_attempts SET status='running' WHERE id=?", (a["id"],))
     res = await grader.run_claude("behavioral_review", config.load_text("behavioral/review_system_prompt.md"), payload,
-                                  config.load_schema("behavioral_review"), model, TIMEOUT, pipeline._settings()[1], _validate,
+                                  config.load_schema("behavioral_review"), model, TIMEOUT, config.get_setting(db.connect(), "claude_path"), _validate,
                                   web=False)
     if not res["ok"]:
         db.execute("UPDATE behavioral_attempts SET status='failed' WHERE id=?", (a["id"],))

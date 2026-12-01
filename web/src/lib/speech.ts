@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Read-aloud for articles, questions and feedback. One module-level player, so only one thing speaks at a time.
+ * Read-aloud for questions and feedback. One module-level player, so only one thing speaks at a time.
  *
  * Two voices: the Mac's neural voice (Kokoro, POST /api/tts, played through an <audio> element) when it is ready, and the
  * browser's own speechSynthesis otherwise. Text is spoken in short chunks; the server voice prefetches the next chunk while

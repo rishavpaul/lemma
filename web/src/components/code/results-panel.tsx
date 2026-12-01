@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, RotateCw } from "lucide-react";
 import { Tomb } from "@/components/shell/page-header";
+import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/score-chip";
 import { cn } from "@/lib/utils";
-import type { CaseVerdict, CodeRun, Verdict } from "@/lib/types";
+import type { CaseVerdict, CodeRerun, CodeRun, Verdict } from "@/lib/types";
 
 const KIND: Record<string, string> = { example: "Example", edge: "Edge case", random: "Random", perf: "Stress" };
 
@@ -17,20 +18,29 @@ function Block({ label, text }: { label: string; text: string }) {
   );
 }
 
-function CaseRow({ c, defaultOpen }: { c: CaseVerdict; defaultOpen: boolean }) {
+/** `picked` is set on the rows that can be rerun (undefined hides the box); `again` marks a verdict that came from a rerun. */
+function CaseRow({ c, defaultOpen, picked, onPick, again }: { c: CaseVerdict; defaultOpen: boolean; picked?: boolean; onPick?: (on: boolean) => void; again?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const detail = c.input !== undefined || c.stdout || c.trace || c.message;
   return (
     <li>
+      <div className="flex items-center">
+      {picked !== undefined && (
+        <label className="flex cursor-pointer items-center self-stretch pl-5 pr-1">
+          <input type="checkbox" checked={picked} onChange={(e) => onPick?.(e.target.checked)} className="size-4 cursor-pointer accent-code" aria-label={`Select ${c.name || KIND[c.kind] || c.kind}`} />
+        </label>
+      )}
       <button type="button" onClick={() => detail && setOpen((o) => !o)} aria-expanded={open}
-        className={cn("flex w-full items-center gap-2.5 px-5 py-2.5 text-left text-[14px] transition-colors", detail && "hover:bg-muted")}>
+        className={cn("flex min-w-0 flex-1 items-center gap-2.5 px-5 py-2.5 text-left text-[14px] transition-colors", detail && "hover:bg-muted")}>
         <Tomb done={c.passed} className={cn("shrink-0", c.passed ? "text-mint" : "text-coral")} label={c.passed ? "Passed" : "Failed"} />
         <span className="min-w-0 flex-1 truncate">{c.name || KIND[c.kind] || c.kind}</span>
+        {again && <Pill tone={c.passed ? "mint" : "coral"}>{c.passed ? "passes now" : "still failing"}</Pill>}
         <Pill>{KIND[c.kind] ?? c.kind}</Pill>
         {c.level > 1 && <Pill tone="signal">L{c.level}</Pill>}
         <span className="num w-16 text-right text-[13px] text-muted-foreground">{c.ms} ms</span>
         {detail && <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />}
       </button>
+      </div>
       {open && (
         <div className="grid gap-3 px-5 pb-4 pl-11 sm:grid-cols-2">
           {!c.passed && <p className="text-sm font-medium text-coral sm:col-span-2">{c.message}</p>}
@@ -77,7 +87,12 @@ function LevelSummary({ cases }: { cases: CaseVerdict[] }) {
   );
 }
 
-export function ResultsPanel({ run, running }: { run: Pick<CodeRun, "kind" | "verdict" | "duration_ms"> | null; running: "run" | "submit" | null }) {
+/** Reruns the ticked failed cases, or all of them when none is ticked. The run's own score above it does not change. */
+export function ResultsPanel({ run, running, rerun, rerunning, onRerun }: {
+  run: Pick<CodeRun, "kind" | "verdict" | "duration_ms"> | null; running: "run" | "submit" | null;
+  rerun: CodeRerun | null; rerunning: boolean; onRerun: (ids: string[]) => void;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
   if (running) return <div className="flex items-center gap-2 p-5 text-[15px] text-muted-foreground"><Loader2 className="size-4 animate-spin" />{running === "submit" ? "Running every test, including the stress cases..." : "Running the examples and edge cases..."}</div>;
   if (!run?.verdict) return <p className="p-5 text-[15px] leading-relaxed text-muted-foreground">Run the examples with <kbd className="rounded-[2px] bg-muted px-1 text-xs">Cmd</kbd>+<kbd className="rounded-[2px] bg-muted px-1 text-xs">Enter</kbd>. Submit runs every test, including random and stress cases, with <kbd className="rounded-[2px] bg-muted px-1 text-xs">Cmd</kbd>+<kbd className="rounded-[2px] bg-muted px-1 text-xs">Shift</kbd>+<kbd className="rounded-[2px] bg-muted px-1 text-xs">Enter</kbd>.</p>;
   const v = run.verdict;
@@ -94,7 +109,24 @@ export function ResultsPanel({ run, running }: { run: Pick<CodeRun, "kind" | "ve
       </div>
       {ok && run.kind === "run" && <p className="px-5 pb-3 text-[13px] text-muted-foreground">Submit to run the random and stress cases too.</p>}
       <LevelSummary cases={v.cases} />
-      <ul>{ordered.map((c, i) => <CaseRow key={c.id} c={c} defaultOpen={!c.passed && i === 0} />)}</ul>
+      {failed.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pb-3">
+          <Button size="sm" variant="outline" disabled={rerunning} onClick={() => onRerun(picked.length ? picked : failed.map((c) => c.id))}>
+            {rerunning ? <Loader2 className="animate-spin" /> : <RotateCw />}
+            {picked.length ? `Rerun selected (${picked.length})` : failed.length === 1 ? "Rerun the failed test" : `Rerun all failed (${failed.length})`}
+          </Button>
+          <span className="min-w-0 flex-1 text-[13px] text-muted-foreground" aria-live="polite">
+            {rerun && rerun.verdict.status !== "compile_error"
+              ? `${rerun.verdict.passed} of ${rerun.verdict.total} passed on the rerun (${(rerun.duration_ms / 1000).toFixed(1)}s). Submit to count it.`
+              : "Runs only these tests on your current code. Does not count as a run."}
+          </span>
+        </div>
+      )}
+      {rerun?.verdict.status === "compile_error" && <div className="px-4 pb-3"><CompileErrors v={rerun.verdict} /></div>}
+      <ul>{ordered.map((c, i) => (
+        <CaseRow key={c.id} c={rerun?.cases[c.id] ?? c} again={!!rerun?.cases[c.id]} defaultOpen={!c.passed && i === 0}
+          picked={c.passed ? undefined : picked.includes(c.id)} onPick={(on) => setPicked((cur) => (on ? [...cur, c.id] : cur.filter((x) => x !== c.id)))} />
+      ))}</ul>
     </div>
   );
 }

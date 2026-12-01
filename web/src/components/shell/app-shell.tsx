@@ -10,8 +10,7 @@ import { fmtDate } from "@/lib/format";
 
 /**
  * A running head, the way a paper has one: the name, then the pages, grouped by track. System design pages carry the
- * ochre rule when active, the coding page the blue one. Usage and Settings are shared. On a phone the same links sit
- * in a bar at the bottom, within reach of a thumb.
+ * ochre rule when active, the coding page the blue one. Usage and Settings are shared.
  */
 type Track = "design" | "code" | "lead" | null;
 type NavItem = { href: string; label: string; track: Track };
@@ -19,25 +18,22 @@ const NAV: { group: string | null; track: Track; items: NavItem[] }[] = [
   { group: null, track: null, items: [{ href: "/", label: "Today", track: null }, { href: "/programs", label: "Programs", track: null }] },
   { group: "Design", track: "design", items: [
     { href: "/questions", label: "Questions", track: "design" },
-    { href: "/progress", label: "Progress", track: "design" },
-    { href: "/articles", label: "Articles", track: "design" },
+    { href: "/learn", label: "Learn", track: "design" },
   ] },
   { group: "Code", track: "code", items: [{ href: "/code", label: "Problems", track: "code" }] },
-  // The mobile bar shows labels without their group, so this one names the track itself.
   { group: "Lead", track: "lead", items: [{ href: "/behavioral", label: "Behavioral", track: "lead" }] },
 ];
 const UTIL: NavItem[] = [{ href: "/usage", label: "Usage", track: null }, { href: "/settings", label: "Settings", track: null }];
 const rule = (t: Track) => (t === "design" ? "bg-signal" : t === "code" ? "bg-code" : t === "lead" ? "bg-lead" : "bg-foreground");
 
-function NavLink({ item, active, compact }: { item: NavItem; active: boolean; compact?: boolean }) {
+function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link href={item.href} aria-current={active ? "page" : undefined}
-      className={cn("group relative flex shrink-0 items-center whitespace-nowrap font-medium transition-colors",
-        compact ? "h-12 px-3 text-[13px]" : "h-14 px-2.5 text-[14px]",
+      className={cn("group relative flex shrink-0 items-center whitespace-nowrap h-14 px-2.5 text-[14px] font-medium transition-colors",
         active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
       {item.label}
       <span aria-hidden className={cn("absolute inset-x-2.5 h-[3px] origin-left transition-transform duration-300",
-        compact ? "top-0" : "bottom-0", rule(item.track), active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100 group-hover:opacity-40")} />
+        "bottom-0", rule(item.track), active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100 group-hover:opacity-40")} />
     </Link>
   );
 }
@@ -63,7 +59,7 @@ function HealthBanner() {
   const { data } = useApi<Health>("/api/health", (h) => (h.claude_ok === null || h.whisper_loading ? 3000 : 60_000));
   if (!data) return null;
   const msgs: string[] = [];
-  if (data.claude_ok === false) msgs.push(`Claude CLI problem: ${data.claude_error ?? "not available"}. Research and any Claude-model grading are paused until this is fixed (run \`claude\`, then /login). Grading with OpenRouter or Groq models still works.`);
+  if (data.claude_ok === false) msgs.push(`Claude CLI problem: ${data.claude_error ?? "not available"}. Claude-model grading is paused until this is fixed (run \`claude\`, then /login). Grading with OpenRouter or Groq models still works.`);
   if (!data.ffmpeg_ok) msgs.push("ffmpeg not found. Run: brew install ffmpeg");
   if (data.whisper_error) msgs.push(`Speech model error: ${data.whisper_error}`);
   const info = !msgs.length && data.whisper_loading ? "Loading the speech model. The first run downloads about 1.5 GB." : null;
@@ -117,11 +113,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useDesktopLinks();
   useReloadShortcut();
   const active = (href: string) => (href === "/" ? path === "/" || path.startsWith("/session") || path.startsWith("/report") : path.startsWith(href));
-  const all = [...NAV.flatMap((g) => g.items), ...UTIL];
   return (
-    <div className="flex h-full flex-col pt-[env(safe-area-inset-top)]">
+    <div className="flex h-full flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:bg-foreground focus:px-3 focus:py-2 focus:text-background">Skip to content</a>
-      <header className="hidden shrink-0 items-center gap-6 px-8 md:flex">
+      <header className="flex shrink-0 items-center gap-6 overflow-x-auto px-8">
         <Link href="/" aria-label="Lemma, today" className="mr-2 flex items-center gap-2">
           <Logo className="size-6" />
           <span className="font-serif text-[1.2rem] font-semibold tracking-tight">Lemma<span className="text-signal">.</span></span>
@@ -143,9 +138,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <HealthBanner />
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       </div>
-      <nav aria-label="Primary" className="no-scrollbar flex shrink-0 overflow-x-auto bg-card px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
-        {all.map((it) => <NavLink key={it.href} item={it} active={active(it.href)} compact />)}
-      </nav>
     </div>
   );
 }

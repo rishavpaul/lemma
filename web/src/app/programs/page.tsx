@@ -3,13 +3,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Plus, X } from "lucide-react";
+import { ChevronRight, Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, Page, PageHeader, Tomb } from "@/components/shell/page-header";
 import { api } from "@/lib/api";
+import { useApi } from "@/lib/use-api";
+import type { QuestionListItem } from "@/lib/types";
 import { modeBody, useStartMode } from "@/lib/start-mode";
 import { speech } from "@/lib/speech";
 import { dayLabel, localDay, setItemDay, setMembership, todayIso, useFocus, usePrograms, type Program, type ProgramDetailItem } from "@/lib/programs";
@@ -91,12 +93,13 @@ function ScheduleDialog({ p, onClose, run }: { p: Program; onClose: () => void; 
   );
 }
 
-function ProgramCard({ p, focus, onFocus, reload }: { p: Program; focus: boolean; onFocus: () => void; reload: () => void }) {
+function ProgramCard({ p, focus, onFocus, reload, decks }: { p: Program; focus: boolean; onFocus: () => void; reload: () => void; decks: Set<string> }) {
   const router = useRouter();
   const startMode = useStartMode();
   const [starting, setStarting] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
+  const [expanded, setExpanded] = useState(false);   // collapsed by default so all programs fit on screen
   const today = todayIso();
 
   async function practice(ref: string) {
@@ -112,7 +115,12 @@ function ProgramCard({ p, focus, onFocus, reload }: { p: Program; focus: boolean
   return (
     <section className="rounded-[3px] bg-card px-5 py-5 md:px-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 className="font-serif text-[1.55rem] font-medium leading-tight tracking-tight">{p.name}</h2>
+        <h2 className="font-serif text-[1.55rem] font-medium leading-tight tracking-tight">
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="flex items-center gap-2 text-left hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
+            <ChevronRight className={cn("size-5 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")} aria-hidden />
+            {p.name}
+          </button>
+        </h2>
         <div className="flex flex-wrap items-center gap-1">
           <Button size="sm" variant={focus ? "default" : "outline"} aria-pressed={focus} onClick={onFocus}>{focus ? "Focused" : "Focus on this"}</Button>
           <Button size="sm" variant="ghost" onClick={() => setScheduling(true)}>Schedule</Button>
@@ -131,7 +139,7 @@ function ProgramCard({ p, focus, onFocus, reload }: { p: Program; focus: boolean
         </p>
       )}
 
-      {p.items.length === 0 ? <p className="mt-4 text-[15px] text-muted-foreground">Empty. Use the bookmark on a problem on the <Link href="/code/" className="underline underline-offset-4">Code</Link> page or a question on the <Link href="/questions/" className="underline underline-offset-4">Questions</Link> page.</p> : (
+      {!expanded ? null : p.items.length === 0 ? <p className="mt-4 text-[15px] text-muted-foreground">Empty. Use the bookmark on a problem on the <Link href="/code/" className="underline underline-offset-4">Code</Link> page or a question on the <Link href="/questions/" className="underline underline-offset-4">Questions</Link> page.</p> : (
         <div className="mt-2">
           {groups(p).map((g) => (
             <div key={g.key}>
@@ -145,6 +153,9 @@ function ProgramCard({ p, focus, onFocus, reload }: { p: Program; focus: boolean
                       {it.kind !== "design"
                         ? <Link href={it.kind === "code" ? `/code/problem/?slug=${it.ref}&from=programs` : `/behavioral/question/?id=${it.ref}`} className={cn("min-w-0 flex-1 truncate font-serif text-[1.1rem] hover:underline hover:underline-offset-4", it.status === "done" && "text-muted-foreground")}>{it.title}</Link>
                         : <button type="button" disabled={starting !== null} onClick={() => practice(it.ref)} className={cn("min-w-0 flex-1 truncate text-left font-serif text-[1.1rem] hover:underline hover:underline-offset-4", it.status === "done" && "text-muted-foreground")}>{starting === it.ref && <Loader2 className="mr-1.5 inline size-3.5 animate-spin" />}{it.title}</button>}
+                      {it.kind === "design" && decks.has(it.ref) && (
+                        <Link href={`/learn/?q=${it.ref}`} className="shrink-0 text-[14px] underline-offset-4 hover:underline">Learn</Link>
+                      )}
                       {it.difficulty && <span className={cn("text-[13px] font-medium", DIFF[it.difficulty])}>{it.difficulty}</span>}
                       {p.days.length > 0 && (
                         <select aria-label={`Day for ${it.title}`} title="Move to another day" value={it.day && p.days.includes(it.day) ? it.day : ""}
@@ -186,6 +197,8 @@ export default function ProgramsPage() {
   const [focus, setFocus] = useFocus();
   const [open, setOpen] = useState(false), [name, setName] = useState("");
   const reload = all.reload;
+  const qs = useApi<QuestionListItem[]>("/api/questions");
+  const decks = new Set((qs.data ?? []).filter((x) => x.has_deck).map((x) => String(x.id)));
 
   async function create() {
     try { await api("/api/programs", { method: "POST", body: { name } }); setName(""); setOpen(false); reload(); }
@@ -209,7 +222,7 @@ export default function ProgramsPage() {
         <Empty title="No programs yet">Create one here, or bookmark a problem on the Code page or a question on the Questions page to start one.</Empty>
       ) : (
         <div className="space-y-6">
-          {all.data.map((p) => <ProgramCard key={p.id} p={p} focus={focus === p.id} onFocus={() => setFocus(focus === p.id ? null : p.id)} reload={reload} />)}
+          {all.data.map((p) => <ProgramCard key={p.id} p={p} focus={focus === p.id} onFocus={() => setFocus(focus === p.id ? null : p.id)} reload={reload} decks={decks} />)}
         </div>
       )}
     </Page>

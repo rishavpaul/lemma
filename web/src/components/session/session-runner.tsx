@@ -30,7 +30,7 @@ export function SessionRunner() {
   const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const { data, error, reload, setData } = useApi<SessionPayload>(`/api/sessions/${id}`, (d) =>
-    d.research.state === "researching" || (d.session.show_feedback_live && d.sections.some((s) => s.status === "saved" && !s.grade)) ||
+    (d.session.show_feedback_live && d.sections.some((s) => s.status === "saved" && !s.grade)) ||
     d.sections.some((s) => ["recorded", "transcribing"].includes(s.status)) ||
     d.sections.some((s) => s.probe && !s.probe.question && s.probe_job && ["queued", "running"].includes(s.probe_job.status)) ? 4000 : false);
 
@@ -233,16 +233,12 @@ export function SessionRunner() {
 
   const effectiveStatus = sec ? (rerecord === sec.key ? "pending" : sec.status) : "saved";
   const processing = phase === "uploading" || phase === "transcribing" || (phase === "idle" && sec && ["recorded", "transcribing"].includes(sec.status) && rerecord !== sec.key);
-  const rs = data.research.state;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 px-5 pb-4 pt-5 md:px-8">
         <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <h1 className="min-w-0 flex-1 truncate font-serif text-[1.6rem] font-medium tracking-tight" title={data.question.title}>{data.question.title}</h1>
-          {rs === "researching" && <span className="inline-flex items-center gap-1.5 text-[13px] text-signal"><Loader2 className="size-3.5 animate-spin" />Building the answer key</span>}
-          {rs === "ready" && <span className="text-[13px] text-muted-foreground">Answer key ready</span>}
-          {rs === "failed" && <span className="text-[13px] text-coral">No answer key: grading will be ungrounded</span>}
           <TotalTimer getStart={() => sessionStart.current} />
         </div>
         <Stepper sections={sections} current={idx} />
@@ -308,7 +304,7 @@ export function SessionRunner() {
                     <textarea id="transcript" value={text} onChange={(e) => setText(e.target.value)} className="min-h-[240px] w-full resize-y rounded-[3px] bg-card p-4 font-serif text-[1.05rem] leading-relaxed outline-none focus-visible:outline-2 focus-visible:outline-ring" />
                     <div className="mt-4 flex flex-wrap items-center gap-2">
                       <Button variant="ghost" onClick={() => setRerecord(sec.key)}><RotateCcw />Re-record</Button>
-                      <Button variant="outline" onClick={probeMe} disabled={busy || rs !== "ready"} title={rs === "ready" ? "Save this part and get one question from the interviewer" : "The answer key is still being prepared"}>
+                      <Button variant="outline" onClick={probeMe} disabled={busy} title="Save this part and get one question from the interviewer">
                         <MessageCircleQuestion />Probe me
                       </Button>
                       <Button variant="design" className="ml-auto" size="lg" onClick={save} disabled={busy}>

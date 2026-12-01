@@ -7,6 +7,7 @@ from . import compare, runner, sandbox
 DEFAULT_TIMEOUT_MS = 2500
 PERF_TIMEOUT_MS = 6000
 MAX_DETAILED_FAILURES = 4
+FULL_DETAIL_CHARS = 20_000  # how much of a case a rerun shows, against compare.show's short default
 
 
 _AUTO_IMPORTS = {
@@ -15,8 +16,10 @@ _AUTO_IMPORTS = {
                  "SortedMap SortedSet StringJoiner ListIterator EnumMap",
     "java.util.function": "Function BiFunction Supplier Consumer Predicate BiConsumer UnaryOperator BinaryOperator IntFunction",
     "java.util.stream": "Stream IntStream Collectors LongStream",
-    "java.util.concurrent": "ConcurrentHashMap",
-    "java.util.concurrent.atomic": "AtomicInteger AtomicLong",
+    "java.util.concurrent": "ConcurrentHashMap ConcurrentLinkedQueue CopyOnWriteArrayList Semaphore CountDownLatch CyclicBarrier "
+                            "BlockingQueue ArrayBlockingQueue LinkedBlockingQueue TimeUnit",
+    "java.util.concurrent.atomic": "AtomicInteger AtomicLong AtomicBoolean AtomicReference LongAdder",
+    "java.util.concurrent.locks": "Lock ReentrantLock Condition ReadWriteLock ReentrantReadWriteLock",
 }
 _STRINGS_AND_COMMENTS = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 
@@ -97,8 +100,10 @@ def _status_text(r: dict) -> str:
     return str(r.get("error") or "Runtime error")
 
 
-async def judge(code: str, spec: dict, secrets: dict, cases: list[dict]) -> dict:
-    """The verdict for one submission. `cases` is already filtered to the cases that apply (level, run vs submit)."""
+async def judge(code: str, spec: dict, secrets: dict, cases: list[dict], full: bool = False) -> dict:
+    """The verdict for one submission. `cases` is already filtered to the cases that apply (level, run vs submit).
+    `full` shows every case with its whole input and answers: for cases the candidate picked to rerun."""
+    limit = FULL_DETAIL_CHARS if full else 600
     out = await run_source(code, spec, cases)
     comp = out["compile"]
     if not comp["ok"]:
@@ -132,16 +137,16 @@ async def judge(code: str, spec: dict, secrets: dict, cases: list[dict]) -> dict
         row["passed"] = ok
         passed += ok
         # examples and edge cases are always shown in full; hidden cases only reveal themselves when they fail, and only the first few
-        show = case["kind"] in ("example", "edge") or (not ok and detailed < MAX_DETAILED_FAILURES)
+        show = full or case["kind"] in ("example", "edge") or (not ok and detailed < MAX_DETAILED_FAILURES)
         if not ok and case["kind"] not in ("example", "edge"):
             detailed += 1
         if show:
-            row["input"] = compare.show(case["input"])
-            row["expected"] = compare.show(case["expected"]) if case.get("expected") is not None or not checker else "(any valid answer)"
+            row["input"] = compare.show(case["input"], limit)
+            row["expected"] = compare.show(case["expected"], limit) if case.get("expected") is not None or not checker else "(any valid answer)"
             if r["status"] == "ok":
-                row["actual"] = compare.show(r["result"])
+                row["actual"] = compare.show(r["result"], limit)
             elif r.get("partial") is not None:
-                row["actual"] = compare.show(r["partial"])
+                row["actual"] = compare.show(r["partial"], limit)
         rows.append(row)
     status = "passed" if passed == len(cases) else "failed"
     return {"status": status, "compile": comp, "passed": passed, "total": len(cases), "cases": rows}

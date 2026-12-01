@@ -1,4 +1,4 @@
-"""Local neural text to speech (Kokoro through kokoro-onnx), used to read articles and feedback aloud.
+"""Local neural text to speech (Kokoro through kokoro-onnx), used to read questions and feedback aloud.
 
 The Mac synthesizes, the UI plays the audio, so the voice is the same on the phone and the desktop app.
 Needs `kokoro-onnx` and a system espeak-ng (`brew install espeak-ng`). If either is missing the UI falls back to the

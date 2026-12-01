@@ -1,13 +1,11 @@
 import { chromium } from 'playwright';
 import fs from 'fs';
 import { dur } from './dur.mjs';
-const token = fs.readFileSync('/tmp/lemma-demo/auth_token', 'utf8').trim();
 const out = process.argv[2] || 'rec';
 const B = 'http://localhost:3099';
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out + '/frames', { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CH });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2, colorScheme: 'light' });
-await ctx.addCookies([{ name: 'sdc_token', value: token, url: B }]);
 await ctx.addInitScript(() => {
   const mk = () => {
     if (document.getElementById('fade')) return;
@@ -157,18 +155,6 @@ await scene('report', async el => {
   await moveTo(1000, 320, 1400); await until(el, 3.6); await scrollBy(700, 5200);
 });
 await scene('report2', async el => { await scrollBy(900, 4200); });
-await endSeg();
-
-await loadFresh('/articles/', 1500); await beginSeg('articles');
-await scene('articles', async el => {
-  const loc = p.getByText('Token bucket vs sliding window').first();
-  const bb = await loc.boundingBox();
-  if (bb) { await moveTo(bb.x + 80, bb.y + bb.height / 2, 1500); await until(el, 3.6); await ripple(); await loc.click(); }
-});
-await endSeg();
-
-await loadFresh('/progress/', 2000); await beginSeg('progress');
-await scene('progress', async el => { await moveTo(900, 380, 1400); await scrollBy(520, 3600); });
 await endSeg();
 
 await card('code', 'Now, code.', 'Java, judged on your Mac.'); await beginSeg('codecard');

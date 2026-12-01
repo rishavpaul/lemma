@@ -10,9 +10,8 @@ from . import config, db
 log = logging.getLogger("coach.jobs")
 
 TRANSCRIBE_TYPES = ("transcribe",)
-CLAUDE_TYPES = ("research", "grade_section", "grade_session", "probe", "improvement", "code_spec", "code_spec_batch", "code_review", "code_hint", "behavioral_review")
-# Someone at the keyboard waits on these, so each kind gets its own worker and never queues behind a batch of problem building:
-# reviews and hints (coding and behavioral), and the problem the user just opened (`code_spec`; the bulk "build tests" action enqueues `code_spec_batch`).
+CLAUDE_TYPES = ("grade_section", "grade_session", "probe", "code_spec", "code_spec_batch", "code_review", "code_hint",
+                "behavioral_review")
 CODE_INTERACTIVE_TYPES = ("code_review", "code_hint", "behavioral_review")
 CODE_BUILD_TYPES = ("code_spec",)
 GENERAL_TYPES = tuple(t for t in CLAUDE_TYPES if t not in CODE_INTERACTIVE_TYPES + CODE_BUILD_TYPES)
@@ -69,11 +68,6 @@ def _ready(job: dict) -> bool:
     if job["type"] == "grade_section":
         if db.one("SELECT 1 FROM probes WHERE section_id=? AND answer IS NULL", (job["ref_id"],)):
             return False  # waits for the candidate's probe answer
-        sec = db.one("SELECT s.session_id, ses.question_id FROM sections s JOIN sessions ses ON ses.id=s.session_id "
-                     "WHERE s.id=?", (job["ref_id"],))
-        if sec and db.one("SELECT 1 FROM jobs WHERE type='research' AND ref_id=? AND status IN ('queued','running')",
-                          (sec["question_id"],)):
-            return False
     if job["type"] == "grade_session":
         pending = db.one(
             "SELECT 1 FROM jobs j JOIN sections s ON s.id=j.ref_id WHERE j.type='grade_section' AND s.session_id=? "
@@ -89,7 +83,7 @@ def _claim(types: tuple[str, ...]) -> dict | None:
     if not types:
         return None
     q = ",".join("?" * len(types))
-    # a probe goes first: the candidate is waiting on it. Building coding problems is a long batch that nobody is waiting on, so it goes last.
+    # A probe goes first because the candidate is waiting on it. Builds receive the lowest priority.
     order = "CASE type WHEN 'probe' THEN 0 WHEN 'code_spec_batch' THEN 2 ELSE 1 END, id"
     for job in db.rows(f"SELECT * FROM jobs WHERE status='queued' AND type IN ({q}) ORDER BY {order}", types):
         if _ready(job):

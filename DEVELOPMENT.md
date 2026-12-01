@@ -31,13 +31,14 @@ them itself, so the browser and the API share one origin.
 |---|---|
 | `main.py` | Routes (sessions, audio upload, jobs, settings, providers, usage) and static UI mount. |
 | `jobs.py` | Persistent job queue in SQLite. One transcription worker plus 1 to 2 grading workers. Jobs survive restarts (`running` is re-queued on startup). A job fails with a classified `error_kind` (`rate_limit`, `auth`, `timeout`, `schema`, `other`); `rate_limit` becomes `pending_retry` and waits for the user. |
-| `pipeline.py` | The three job handlers: `research`, `grade_section` (7 per session), `grade_session` (1). Builds payloads, validates the JSON the model returns against the schema, normalizes it and writes grades and gaps. |
-| `prompts.py`, `diagram.py` | Turn questions, briefs, transcripts and the drawn diagram into the text sent to the model. The diagram is sent as text because the grader cannot see images. |
+| `pipeline.py` | Design jobs for section grading, overall grading and interviewer probes. Validates model output and stores the grades, which include per-section gaps. |
+| `prompts.py`, `diagram.py` | Turn questions, optional reference interview text, transcripts and the drawn diagram into the text sent to the model. The diagram is sent as text because the grader cannot see images. |
 | `grader.py` | **The only place a model is called.** `run_claude()` picks the backend from the model string, retries once with the validation error appended, and records every call in `llm_calls`. |
 | `providers.py` | OpenRouter and Groq through the OpenAI-compatible chat API, the API-key store, model lists, and `recommend()` (the one-click "use a free model" choice). |
 | `transcribe.py` | Converts audio with ffmpeg and transcribes with `mlx-whisper`; drops hallucinated segments over silence. |
 | `config.py` | Paths, settings, and seeding of `~/Lemma/config/` from `app/seed/` (never overwrites user edits). |
-| `db.py` | SQLite schema with `user_version` migrations, plus the usage ledger. |
+| `db.py` | Initializes the current SQLite schema and records usage. |
+| `costs.py` | Aggregates usage, grading costs and plan snapshots. |
 | `code/` | The coding vertical: `routes.py` (API), `handlers.py` (jobs), `generate.py` (build and validate a problem), `judge.py`, `runner.py` (javac/java), `compare.py`, `sandbox.py` (model-written Python), `java/Harness.java`. See AGENTS.md. |
 | `desktop.py` | Desktop entry point: single-instance lock, free port, native window, microphone permission handler, save/open bridge. |
 
@@ -45,8 +46,7 @@ them itself, so the browser and the API share one origin.
 
 A model setting is either a Claude alias (`opus`, `sonnet`, `fable`, `haiku`) or `<provider>:<id>`, for example
 `openrouter:openai/gpt-oss-120b:free` or `groq:openai/gpt-oss-120b`. `providers.parse_model()` splits them; anything
-without a known provider prefix goes to the `claude` CLI. Research is Claude-only (it needs live web search), which
-`config.put_settings` enforces.
+without a known provider prefix goes to the `claude` CLI.
 
 Every backend returns the same result dict (`ok`, `structured`, `raw`, `error_kind`, `error`, `duration_s`), so
 `pipeline.py` and the usage page do not care which one ran. To add a provider: add an entry to `providers.PROVIDERS`
@@ -76,13 +76,13 @@ breaking changes, so check `web/node_modules/next/dist/docs/` before using an AP
 
 ```
 Lemma.app/Contents/
-  MacOS/Lemma        shell launcher: sets PATH, PYTHONHOME, USER, LEMMA_WEB, then execs python3.12
+  MacOS/Lemma        shell launcher: sets PATH, PYTHONHOME and USER, then execs python3.12
   MacOS/python3.12         the interpreter, placed here so macOS treats the bundle as the running app
                            (this is what lets the Info.plist microphone text apply)
   Resources/python/        standard library (trimmed)
   Resources/site-packages/ fastapi, uvicorn, mlx-whisper, pywebview, imageio-ffmpeg ...
   Resources/src/app/       this repo's app/ package
-  Resources/web/           the exported UI
+  Resources/src/web/out/   the exported UI
   Resources/bin/ffmpeg     symlink to imageio-ffmpeg's static binary (ffprobe is a stub)
   Info.plist, Resources/Lemma.icns
 ```
@@ -137,7 +137,7 @@ There is no other automated test suite. The rest is verified by hand, so for a c
 | `transcribe.py`, recording UI | Record a short answer; confirm transcript, then check the log has no transcript text. |
 | Anything in `web/` | Click through Home, a session, the report, Settings, Usage. Use the browser at `:3000`, then confirm again in the built app (step below), because static export is stricter. |
 | `app/code/`, `app/seed/code/` | `unittest` (needs a JDK). Then build one real problem from the Code page and check that the report on the About tab says the two solutions agreed; submit a wrong and a slow solution and confirm both fail; ask for a staff review. |
-| Schema or migrations in `db.py` | Run against a copy of a real `coach.db` via `LEMMA_HOME`. |
+| Schema in `db.py` | Start with an empty scratch `LEMMA_HOME` and exercise the affected routes. |
 
 Keep real keys out of tests; the fake server in `tests/test_providers.py` is the pattern to extend.
 
@@ -222,7 +222,7 @@ xcrun stapler validate "dist/Lemma.dmg"
 
 Upload the `.dmg` to a GitHub Release (or any file host) and note the version, the minimum macOS (printed by the build,
 currently 13.5), and that it is Apple Silicon only. There is no auto-update; users download the new DMG and replace the app.
-Their data (`~/Lemma`) and Keychain entries are untouched by a replacement, and database migrations run on next launch.
+The database schema is initialized on first launch with a fresh data directory.
 
 ### Release checklist
 

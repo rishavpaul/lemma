@@ -1,0 +1,86 @@
+[
+  {
+    "slug": "distributed-cache",
+    "format": "page",
+    "title": "Distributed Cache",
+    "artifact_url": "https://claude.ai/artifact/EsiqfQBmZjcUPMRfJPmcjN",
+    "question_slug": "distributed-cache"
+  },
+  {
+    "slug": "shared-expenses",
+    "format": "page",
+    "title": "Shared Expenses App",
+    "artifact_url": "https://claude.ai/artifact/1DeJtLKpEz86haZYqcj5Vf",
+    "question_slug": "splitwise"
+  },
+  {
+    "slug": "llm-inference",
+    "format": "page",
+    "title": "LLM Inference Serving Platform",
+    "artifact_url": "https://claude.ai/artifact/BZWTEEuwuNXapq5ZdBsUyZ",
+    "question_slug": "llm-inference-platform"
+  },
+  {
+    "slug": "chat",
+    "format": "page",
+    "title": "Chat and Messaging",
+    "artifact_url": "https://claude.ai/artifact/87U8aGq3x8MoyRSEXdX9k9",
+    "question_slug": "chat"
+  },
+  {
+    "slug": "file-sync",
+    "format": "page",
+    "title": "File Sync Service",
+    "artifact_url": "https://claude.ai/artifact/QqbbgUACnxNhUD8P4Fw1oo",
+    "question_slug": "file-sync"
+  },
+  {
+    "slug": "news-feed",
+    "format": "page",
+    "title": "News Feed",
+    "artifact_url": "https://claude.ai/artifact/TsmNCLknPSZub8QLLLSP5Y",
+    "question_slug": "news-feed"
+  },
+  {
+    "slug": "metrics-monitoring",
+    "format": "page",
+    "title": "Metrics and Monitoring",
+    "artifact_url": "https://claude.ai/artifact/P47M8MKXP4EGmvEKwgsLL2",
+    "question_slug": "metrics-monitoring"
+  },
+  {
+    "slug": "payments-ledger",
+    "format": "page",
+    "title": "Payments Ledger",
+    "artifact_url": "https://claude.ai/artifact/RkcfxQQpoFYp9NtgmWkY7Z",
+    "question_slug": "payments-ledger"
+  },
+  {
+    "slug": "job-scheduler",
+    "format": "page",
+    "title": "Distributed Job Scheduler",
+    "artifact_url": "https://claude.ai/artifact/7eotpaCMxkoKpfA5Q3AyrK",
+    "question_slug": "job-scheduler"
+  },
+  {
+    "slug": "ad-click-aggregation",
+    "format": "page",
+    "title": "Real Time Ad Click Aggregation",
+    "artifact_url": "https://claude.ai/artifact/RjLUZCFBmdd1qHiMyAibQX",
+    "question_slug": "ad-click-aggregation"
+  },
+  {
+    "slug": "rate-limiter",
+    "format": "page",
+    "title": "Distributed Rate Limiter",
+    "artifact_url": "https://claude.ai/artifact/3CnrguJgSusGGjRJdhSRT8",
+    "question_slug": "rate-limiter"
+  },
+  {
+    "slug": "key-value-store",
+    "format": "page",
+    "title": "Distributed Key Value Store",
+    "artifact_url": "https://claude.ai/artifact/ViZnP6D1BstiqGj2Ht99be",
+    "question_slug": "kv-store"
+  }
+]

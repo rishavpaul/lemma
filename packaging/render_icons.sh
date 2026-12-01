@@ -12,4 +12,3 @@ render packaging/icon.svg packaging/icon-1024.png 1
 render packaging/icon-flat.svg /tmp/icon-flat-1024.png 0
 for s in 192 512; do sips -z $s $s /tmp/icon-flat-1024.png --out web/public/icon-$s.png >/dev/null; done
 cp web/public/icon-512.png web/public/icon-maskable-512.png
-sips -z 180 180 /tmp/icon-flat-1024.png --out web/public/apple-touch-icon.png >/dev/null

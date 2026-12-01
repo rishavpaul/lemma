@@ -13,7 +13,6 @@ import { Markdown } from "@/components/markdown";
 import { DiagramCanvas } from "@/components/canvas/diagram-canvas";
 import { diagramSize, emptyDiagram } from "@/components/canvas/legacy";
 import { DimensionChart, TimeChart } from "./charts";
-import { ConceptsPanel } from "@/components/concepts-panel";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -27,7 +26,6 @@ const money = (c: Cost) => (!c.reported ? "not reported" : c.cost_usd < 0.01 ? `
 /** Which model did each piece of work and what it cost, where the provider reports it. */
 function CostPanel({ p }: { p: SessionPayload }) {
   const rows: { label: string; note?: string; c: Cost | null | undefined }[] = [
-    { label: "Answer key", note: "shared by every session on this question", c: p.costs?.answer_key },
     ...p.sections.flatMap((s) => [
       { label: `${s.ord}. ${s.title}`, note: s.probe?.answer ? "graded with the probe" : undefined, c: s.cost?.grade },
       ...(s.cost?.probe ? [{ label: `${s.ord}. ${s.title}: probe question`, c: s.cost.probe }] : []),
@@ -91,7 +89,6 @@ function SectionCard({ s, reload, i }: { s: Sec; reload: () => void; i: number }
         )}
         {open && g && (
           <div className="mt-6 max-w-[70ch] space-y-8 text-[15px] leading-relaxed">
-            {g.ungrounded && <p className="rounded-[3px] bg-signal/10 p-3 text-signal">Ungrounded: graded from general knowledge, without an answer key.</p>}
             {g.gap_summary ? (
               <div><h4 className="mb-1.5 font-semibold">Where it fell short</h4><p>{g.gap_summary}</p></div>
             ) : g.gaps.length > 0 && (
@@ -144,10 +141,9 @@ export function ReportView() {
   const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const { data: p, error, reload } = useApi<SessionPayload>(`/api/sessions/${id}`, (d) =>
-    pending(d.grade_job) || d.sections.some((s) => pending(s.grade_job)) || pending(d.research.job) ? 5000 : false);
+    pending(d.grade_job) || d.sections.some((s) => pending(s.grade_job)) ? 5000 : false);
   const [model, setModel] = useState("default");
   const providers = useProviders();
-  const [brief, setBrief] = useState<{ brief_md: string | null; state: string } | null>(null);
   const [diagramSec, setDiagramSec] = useState<string>("final");
 
   if (error && !p) return <Page><p className="text-sm text-coral">Could not load this report: {error}</p></Page>;
@@ -171,8 +167,6 @@ export function ReportView() {
           {g && <p className="rise mt-7 max-w-[64ch] font-serif text-[1.25rem] leading-relaxed" style={{ "--i": 2 } as React.CSSProperties}>{g.verdict}</p>}
           <div className="mt-4 space-y-2">
             {!g && <JobNote job={p.grade_job} what="Overall grade" onRetry={reload} />}
-            {p.research.state === "researching" && <p className="flex items-center gap-1.5 text-[14px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Building the reference answer key. Grading waits for it.</p>}
-            {p.research.state === "failed" && <p className="text-[14px] text-signal">Research failed, so the parts were graded without an answer key.</p>}
           </div>
         </div>
         <aside className="rise" style={{ "--i": 2 } as React.CSSProperties}>
@@ -198,7 +192,6 @@ export function ReportView() {
           <TabsTrigger value="report">Report</TabsTrigger>
           <TabsTrigger value="diagram">Diagram{hasDiagram ? "" : " (empty)"}</TabsTrigger>
           <TabsTrigger value="transcript">Transcript</TabsTrigger>
-          <TabsTrigger value="brief" onClick={async () => { if (!brief) setBrief(await api(`/api/questions/${p.question.id}/research`)); }}>Answer key</TabsTrigger>
         </TabsList>
 
         <TabsContent value="report" className="mt-12 text-[15px]">
@@ -231,24 +224,7 @@ export function ReportView() {
 
           <Section title="Part by part" className="mb-20"><div className="space-y-14">{p.sections.map((s, i) => <SectionCard key={s.key} s={s} reload={reload} i={i} />)}</div></Section>
 
-          {g && (g.improvements_vs_previous.length > 0 || g.recurring_patterns_vs_previous.length > 0) && (
-            <div className="mb-20 grid grid-cols-1 gap-x-16 gap-y-10 lg:grid-cols-2">
-              {g.improvements_vs_previous.length > 0 && <section><h2 className="mb-3 font-serif text-[1.55rem] font-medium">Better than last time</h2><ul className="space-y-2 leading-relaxed">{g.improvements_vs_previous.map((x) => <li key={x} className="flex gap-3"><span aria-hidden className="mt-[0.5em] size-[5px] shrink-0 bg-mint" />{x}</li>)}</ul></section>}
-              {g.recurring_patterns_vs_previous.length > 0 && <section><h2 className="mb-3 font-serif text-[1.55rem] font-medium">Still recurring</h2><ul className="space-y-2 leading-relaxed">{g.recurring_patterns_vs_previous.map((x) => <li key={x} className="flex gap-3"><span aria-hidden className="mt-[0.5em] size-[5px] shrink-0 bg-coral" />{x}</li>)}</ul></section>}
-            </div>
-          )}
-          {g && (
-            <>
-              {p.study_plan.length > 0 && (
-                <Section title="Study plan">
-                  <ol className="list-decimal space-y-5 pl-6 marker:font-serif marker:text-muted-foreground">{p.study_plan.map((x) => (
-                    <li key={x.concept} className="pl-2"><b className="font-semibold">{x.concept}</b><p className="mt-0.5 max-w-[70ch] leading-relaxed">{x.why}</p><p className="mt-0.5 text-[13px] text-muted-foreground">{x.resource}. From {x.sections.join(", ")}.</p></li>))}</ol>
-                </Section>
-              )}
-              <Section title="Concepts to study"><ConceptsPanel fixedSession={p.session.id} /></Section>
-              {g.sources.length > 0 && <Section title="Sources"><ol className="list-decimal space-y-1.5 pl-6 marker:text-muted-foreground">{g.sources.map((s) => <li key={s.url} className="pl-1"><a className="underline decoration-1 underline-offset-4 hover:decoration-2" href={s.url} target="_blank" rel="noopener noreferrer">{s.title || s.url}</a></li>)}</ol></Section>}
-            </>
-          )}
+          {g && g.sources.length > 0 && <Section title="Sources"><ol className="list-decimal space-y-1.5 pl-6 marker:text-muted-foreground">{g.sources.map((s) => <li key={s.url} className="pl-1"><a className="underline decoration-1 underline-offset-4 hover:decoration-2" href={s.url} target="_blank" rel="noopener noreferrer">{s.title || s.url}</a></li>)}</ol></Section>}
           <CostPanel p={p} />
         </TabsContent>
 
@@ -284,10 +260,6 @@ export function ReportView() {
               )}
             </section>
           ))}
-        </TabsContent>
-
-        <TabsContent value="brief" className="mt-10">
-          {!brief ? <p className="text-[15px] text-muted-foreground">Loading…</p> : brief.brief_md ? <Markdown>{brief.brief_md}</Markdown> : <p className="text-[15px] text-muted-foreground">No answer key yet ({brief.state}).</p>}
         </TabsContent>
       </Tabs>
     </Page>

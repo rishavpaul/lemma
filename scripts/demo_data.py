@@ -2,7 +2,7 @@
 
     LEMMA_HOME=/tmp/lemma-demo .venv/bin/python scripts/demo_data.py
 
-Nothing here is real: the sessions, transcripts, grades and articles are invented. Never point it at ~/Lemma.
+Nothing here is real: the sessions, transcripts, and grades are invented. Never point it at ~/Lemma.
 """
 import json
 import os
@@ -16,6 +16,7 @@ if "LEMMA_HOME" not in os.environ:
     sys.exit("set LEMMA_HOME to a scratch folder first (this script writes fake data)")
 
 from app import config, db  # noqa: E402
+from app.code import review_edits  # noqa: E402
 
 DAY = 86400
 NOW = time.time()
@@ -23,7 +24,7 @@ random.seed(7)
 
 config.ensure_dirs()
 config.seed_config()
-db.migrate()
+db.init_schema()
 db.sync_questions()
 db.sync_problems()
 
@@ -83,10 +84,6 @@ def section_grade(score: float, title: str) -> dict:
             {"tag": "depth.no_alternatives", "severity": "medium", "description": "Rejected design not compared with numbers."},
             {"tag": "estimates.no_peak", "severity": "low", "description": "Peak stated, burst factor not."},
         ],
-        "concepts_to_study": [
-            {"concept": "Sliding window counter", "why": "Cheaper than a log and more accurate than fixed windows.", "resource": "Cloudflare engineering blog on rate limiting"},
-            {"concept": "Hot key splitting", "why": "The single biggest scaling risk for a counter store.", "resource": "Redis Cluster specification"},
-        ],
         "evidence": [{"quote": "That makes hot keys the hard part, not the arithmetic.", "observation": "Named the crux in the first section."}],
         "fact_checks": [{"claim": "A Lua script runs atomically in Redis.", "verdict": "correct",
                          "explanation": "Redis executes a script as a single command without interleaving.",
@@ -114,8 +111,6 @@ def holistic(score: float) -> dict:
         "dimension_scores": ds,
         "strengths": ["Named hot keys as the crux inside the first two minutes.", "Failure mode chosen deliberately: fail open after a staleness cutoff.",
                       "Estimates drove the design instead of decorating it."],
-        "recurring_patterns_vs_previous": ["Alternatives are mentioned but rarely costed."],
-        "improvements_vs_previous": ["Opening with requirements and numbers is now automatic."],
         "drill_for_next_session": "Pick any design and spend two minutes arguing for the option you rejected, with numbers.",
         "sources": [],
         "interview_focus": {"shape": "Deep on one hard problem, light elsewhere.",
@@ -165,10 +160,6 @@ def insert_session(slug, days_ago, score, hero=False, status="done", minutes=48)
             g = section_grade(ss, s["title"])
             db.execute("INSERT INTO section_grades(section_id,model,status,result_json,duration_s,created_at) VALUES(?,?,?,?,?,?)",
                        (sec, "claude-sonnet-5-5", "done", json.dumps(g), 14.0, finished))
-            for gp in g["gaps"]:
-                tag = gp["tag"] if hero else random.choice([gp["tag"], "depth.shallow", "data.partition_key_missing", "estimates.not_used"])
-                db.execute("INSERT INTO gaps(session_id,section_key,tag,description,severity,source) VALUES(?,?,?,?,?,'section')",
-                           (sid, key, tag, gp["description"], gp["severity"]))
         if hero and key == "deep_dives":
             db.execute("INSERT INTO probes(section_id,question,hint,answer,model,created_at,answered_at) VALUES(?,?,?,?,?,?,?)",
                        (sec, "If one tenant sends 30% of all traffic, your sub-counter split still funnels them through one Redis shard per sub-key. What breaks first?",
@@ -192,40 +183,10 @@ for slug, ago, sc in HISTORY:
         HERO = sid
 insert_session("ticketing-flash-sale", 0, 0, status="in_progress")
 
-for slug in ("rate-limiter", "news-feed", "kv-store", "chat"):
-    brief = {"summary": "Reference answer for the demo.", "requirements": [], "estimates": [], "design": [], "deep_dives": [], "pitfalls": [], "sources": []}
-    db.execute("INSERT INTO research(question_id,status,brief_json,brief_md,model,created_at) VALUES(?,?,?,?,?,?)",
-               (qid(slug), "done", json.dumps(brief), "## Answer key\n\nPlaceholder reference brief for the demo.", "claude-sonnet-5-5", NOW - 25 * DAY))
-
-# ---------- articles ----------
-
-ARTICLES = [
-    ("Token bucket vs sliding window", "Two ways to count requests, and when each one wins.", ["rate-limiter"],
-     "A **token bucket** holds up to *b* tokens and refills at rate *r*. Each request spends one. It allows bursts up to *b* and then settles to *r*.\n\n"
-     "A **sliding window** counts requests in the last *w* seconds. A log is exact but costs memory per request; a window counter weights the "
-     "previous fixed window to approximate it with two integers.\n\n## Choosing\n\nUse a bucket when bursts are fine and you want constant memory. "
-     "Use a window counter when you must say \"no more than N in any minute\" and can tolerate a few percent error."),
-    ("Fan-out on write, fan-out on read", "Why feeds are hybrid, and what the celebrity problem really is.", ["news-feed"],
-     "Fan-out on write copies each post into every follower's feed at publish time. Reads are one lookup. It breaks when an account has tens of "
-     "millions of followers: one post becomes tens of millions of writes.\n\nFan-out on read merges followed accounts at request time. Writes are cheap; reads are slow.\n\n"
-     "## The hybrid\n\nPush for ordinary accounts, pull for celebrities, merge on read."),
-    ("Consistent hashing and virtual nodes", "How a key finds its home without a central directory.", ["kv-store"],
-     "Place nodes on a ring by hash. A key belongs to the first node clockwise. Adding a node moves only the keys between it and its predecessor.\n\n"
-     "**Virtual nodes** give each machine many ring positions, which evens out load and lets a bigger machine take more of the ring."),
-    ("Idempotency keys", "Making retries safe in a payment API.", ["payments-ledger"],
-     "The client sends a unique key with each mutation. The server stores the key with the result and returns the stored result on a replay.\n\n"
-     "Store the key in the same transaction as the write, or a crash between the two creates a double charge."),
-]
-for title, summary, slugs, body in ARTICLES:
-    aid = db.execute("INSERT INTO articles(title,summary,body,model,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-                     (title, summary, body, "claude-sonnet-5-5", NOW - 6 * DAY, NOW - 6 * DAY))
-    for s in slugs:
-        db.execute("INSERT INTO article_questions(article_id,question_id) VALUES(?,?)", (aid, qid(s)))
-
 # ---------- usage ----------
 
 for i in range(60):
-    kind = random.choice(["grade_section", "grade_section", "grade_session", "research", "probe"])
+    kind = random.choice(["grade_section", "grade_section", "grade_session", "probe"])
     db.execute("INSERT INTO llm_calls(created_at,kind,model,ok,duration_s,input_tokens,output_tokens,cost_usd) VALUES(?,?,?,?,?,?,?,?)",
                (NOW - random.random() * 21 * DAY, kind, "claude-sonnet-5-5", 1, random.uniform(8, 40),
                 random.randint(3000, 22000), random.randint(500, 3500), round(random.uniform(0.01, 0.12), 4)))
@@ -301,16 +262,15 @@ REVIEW = {
     "complexity": {"your_time": "O(n k log k)", "your_space": "O(n k)", "optimal_time": "O(n k)", "optimal_space": "O(n k)",
                    "note": "Sorting each key costs k log k; a 26-slot count array makes it O(k)."},
     "strengths": ["Chose a canonical key and said why.", "Handled the empty string without a special case."],
-    "issues": [{"severity": "low", "title": "Key allocation per string", "detail": "toCharArray and new String allocate twice per element.",
-                "quote": "char[] key = s.toCharArray();", "fix": "Build the key from a 26-int count and join it."}],
-    "staff_gaps": [{"area": "Alternatives", "gap": "Did not offer the counting key.", "what_staff_does": "Names both keys and the crossover in k."}],
-    "improvements": [{"title": "Counting key", "why": "Removes the log factor.", "code": "int[] c = new int[26];\nfor (char ch : s.toCharArray()) c[ch - 'a']++;\nString key = Arrays.toString(c);"}],
-    "say_out_loud": "Two strings are anagrams exactly when their sorted letters match, so I key a hash map by the sorted string.",
+    "comments": [{"severity": "low", "kind": "staff_gap", "title": "Counting key",
+                  "comment": "Counting letters avoids sorting each string.", "anchor": "char[] key = s.toCharArray();",
+                  "find": "", "replace": ""}],
     "interviewer_follow_ups": [{"question": "How would you make this O(n k)?", "strong_answer": "Replace the sort with a 26-slot letter count and use it as the key."}],
     "gaps": [{"tag": "algo.alternatives_not_discussed", "description": "Counting-key variant not mentioned.", "severity": "low"}],
     "drill": "Solve it again with the counting key and compare the two out loud.",
     "redo_advice": "No redo needed. Spend five minutes on the counting variant.",
 }
+review_edits.attach(REVIEW, SOLUTION)
 cr = db.execute("INSERT INTO code_reviews(attempt_id,run_id,status,code,explanation,result_json,model,requested_model,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                 (aid, rid, "done", SOLUTION, "Sort each word to get a canonical key, then group in a hash map.", json.dumps(REVIEW), "claude-sonnet-5-5", None, NOW - 1900))
 db.execute("INSERT INTO code_gaps(review_id,problem_id,tag,description,severity) VALUES(?,?,?,?,?)",
