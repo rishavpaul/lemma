@@ -443,7 +443,7 @@ class Flow(unittest.TestCase):
             self.assertTrue(t["steps"] and t["passed"], t.get("error"))
             self.assertIn("EvenCounter.countEven", {f["method"] for st in t["steps"] for f in st["frames"]})
             self.assertEqual(c.post(f"/api/code/attempts/{aid}/trace", json={"code": STAGED, "case_id": "nope"}).status_code, 404)
-            ch = c.post(f"/api/code/attempts/{aid}/coach", json={"question": "why?", "code": STAGED}).json()
+            ch = c.post(f"/api/code/attempts/{aid}/coach", json={"question": "why?", "code": STAGED, "model": "sonnet"}).json()
             self.assertEqual(ch["hints_used"], 2)
             wait(lambda: c.get(f"/api/code/hints/{ch['hint_id']}").json()["status"] == "done")
             review = {"code": STAGED, "explanation": "single pass", "model": "opus"}
