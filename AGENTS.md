@@ -46,6 +46,7 @@ Next.js UI (web/) ──/api──► FastAPI (app/main.py) ──► SQLite (~/
 - Read-aloud: `app/tts.py` (Kokoro via `kokoro-onnx`, system espeak-ng from Homebrew; never the bundled espeak wheel, it aborts the process)
   serves `POST /api/tts`; `web/src/lib/speech.ts` is the one player (Mac voice, browser voice as fallback). Tests set `LEMMA_TTS=0`
   so they never download the model. Interactive sessions (`show_feedback_live`) also ask the grader for `spoken_feedback`.
+- Company-agnostic: this repository is public and must contain no company-specific interview material: no company names tied to questions, reported rounds, interview formats or question banks, in seeds, code, tests, docs or commit messages. That material lives in the user's own data folder (`~/Lemma`) as their own programs and questions.
 - Rules: servers bind to `127.0.0.1`; audio and transcripts stay local and never go in logs; API keys live in the Keychain
   and are never returned by the API; never commit anything from `~/Lemma/`.
 
