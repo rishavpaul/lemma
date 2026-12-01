@@ -5,6 +5,7 @@ export type BStatus = "todo" | "attempted" | "done";
 export type BQuestion = {
   id: number; slug: string; competency: string; title: string; prompt: string; status: BStatus;
   story_id: number | null; last_score: number | null; attempts: number;
+  is_custom?: number | boolean; source?: string;
 };
 export type Story = { id: number; title: string; notes: string; updated_at?: number; question_ids?: number[] };
 export type Overview = { competencies: Competency[]; questions: BQuestion[]; stories: Story[] };

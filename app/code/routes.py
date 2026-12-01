@@ -1,6 +1,7 @@
 """HTTP API for the coding vertical (/api/code/...)."""
 import asyncio
 import json
+import re
 import time
 from collections import Counter, defaultdict
 from urllib.parse import urlparse
@@ -17,6 +18,9 @@ MAX_CODE_BYTES = 200_000
 
 
 # ---------- helpers ----------
+
+DIFFICULTIES = ("Easy", "Medium", "Hard")
+
 
 def _problem(slug: str) -> dict:
     p = db.one("SELECT * FROM problems WHERE slug=?", (slug,))
@@ -64,8 +68,8 @@ def spec_state(problem_id: int, spec_status: str | None, job: dict | None) -> st
     return "none"
 
 
-def roadmap_rows() -> list[dict]:
-    """Every problem with its generation state and the learner's progress on it."""
+def roadmap_rows(include_hidden: bool = False) -> list[dict]:
+    """Every visible problem with its generation state and the learner's progress on it (hidden ones only for programs)."""
     specs = {r["problem_id"]: r for r in db.rows("SELECT problem_id, status, MAX(id) id FROM problem_specs GROUP BY problem_id")}
     jobs_by = {r["ref_id"]: r for r in db.rows(f"SELECT ref_id, status, error_kind, error, MAX(id) id FROM jobs WHERE type IN {BUILD_JOBS} GROUP BY ref_id")}
     attempts: dict[int, list[dict]] = defaultdict(list)
@@ -74,7 +78,7 @@ def roadmap_rows() -> list[dict]:
     last_run = {r["attempt_id"]: r for r in db.rows(
         "SELECT attempt_id, passed, total, status, kind, created_at FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY attempt_id)")}
     out = []
-    for p in db.rows("SELECT * FROM problems ORDER BY ord"):
+    for p in db.rows("SELECT * FROM problems ORDER BY ord" if include_hidden else "SELECT * FROM problems WHERE hidden=0 ORDER BY ord"):
         mine = attempts.get(p["id"], [])
         solved = [a for a in mine if a["status"] == "solved"]
         last = mine[-1] if mine else None
@@ -89,7 +93,7 @@ def roadmap_rows() -> list[dict]:
         out.append({
             "id": p["id"], "slug": p["slug"], "num": p["num"], "title": p["title"], "phase": p["phase"], "track": p["track"],
             "difficulty": p["difficulty"], "premium": bool(p["premium"]), "tags": json.loads(p["tags_json"]), "note": p["note"],
-            "is_build": bool(p["is_build"]), "levels": len(levels) if levels else None,
+            "is_build": bool(p["is_build"]), "source": p["source"], "is_custom": p["source"] == "user", "hidden": bool(p["hidden"]), "levels": len(levels) if levels else None,
             "spec": spec_state(p["id"], spec["status"] if spec else None, jobs_by.get(p["id"])),
             "spec_error": (jobs_by.get(p["id"]) or {}).get("error") if (jobs_by.get(p["id"]) or {}).get("status") in ("failed", "pending_retry") else None,
             "status": status, "rating": rating, "attempts": len(mine), "solved_at": best["finished_at"] if best else None,
@@ -114,12 +118,17 @@ async def status():
 async def roadmap():
     data = config.load_problems_yaml()
     rows = roadmap_rows()
-    phases = [dict(p, problems=[r for r in rows if r["phase"] == p["num"]]) for p in data["phases"]]
+    from ..content import USER_PHASE, USER_PHASE_NAME
+    seed_phases = [p for p in data["phases"] if p["num"] < USER_PHASE]
+    phases = [dict(p, problems=[r for r in rows if r["phase"] == p["num"]]) for p in seed_phases]
     builds = [r for r in rows if r["is_build"]]
     if builds:
-        phases.append({"num": max(p["num"] for p in data["phases"]) + 1, "track": "practical", "name": "Multi-level builds",
+        phases.append({"num": max(p["num"] for p in seed_phases) + 1, "track": "practical", "name": "Multi-level builds",
                        "why": "A multi-level round: one class, requirements added in levels. Do one build per sitting without restarting between levels.",
                        "problems": builds})
+    mine = [r for r in rows if r["phase"] == USER_PHASE and not r["is_build"]]
+    if mine:  # the user's own problems follow the builds
+        phases.append({"num": USER_PHASE, "track": "practical", "name": USER_PHASE_NAME, "why": "Problems you added yourself.", "problems": mine})
     return {"phases": phases, "topics": data["topics"], "stats": _stats(rows)}
 
 
@@ -177,6 +186,102 @@ async def generate_one(slug: str, body: llm_status.ModelBody | None = None):
     return {"job_id": jobs.enqueue("code_spec", p["id"], model=model)}
 
 
+# ---------- your own problems ----------
+
+class CustomBody(BaseModel):
+    title: str
+    statement: str
+    difficulty: str = "Medium"
+    tags: list[str] = []
+    follow_ups: list[str] = []
+
+
+class CustomPatch(BaseModel):
+    title: str | None = None
+    statement: str | None = None
+    difficulty: str | None = None
+    tags: list[str] | None = None
+    follow_ups: list[str] | None = None
+    rebuild: bool = False
+
+
+def _levels(statement: str, follow_ups: list[str]) -> str:
+    texts = [statement.strip()] + [f.strip() for f in follow_ups if f.strip()]
+    return json.dumps([{"text": t} for t in texts[:4]])
+
+
+def _own(slug: str) -> dict:
+    p = _problem(slug)
+    if p["source"] != "user":
+        raise HTTPException(409, "only your own problems can be changed")
+    return p
+
+
+def _custom_row(slug: str) -> dict:
+    return next(r for r in roadmap_rows(include_hidden=True) if r["slug"] == slug)
+
+
+@router.post("/custom")
+async def create_custom(body: CustomBody):
+    from ..content import USER_PHASE
+    title, statement = body.title.strip(), body.statement.strip()
+    if not title or not statement:
+        raise HTTPException(400, "title and statement required")
+    if body.difficulty not in DIFFICULTIES:
+        raise HTTPException(400, "difficulty must be Easy, Medium or Hard")
+    slug = "custom-" + (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "problem")
+    base_slug, n = slug, 1
+    while db.one("SELECT 1 FROM problems WHERE slug=?", (slug,)):
+        n += 1
+        slug = f"{base_slug}-{n}"
+    ordn = db.one("SELECT COALESCE(MAX(ord), 0) m FROM problems")["m"] + 1
+    db.execute("INSERT INTO problems(slug,num,title,phase,ord,track,difficulty,premium,tags_json,note,is_build,levels_json,created_at,source,hidden) "
+               "VALUES(?,NULL,?,?,?,'practical',?,0,?,?,0,?,?,'user',0)",
+               (slug, title, USER_PHASE, ordn, body.difficulty, json.dumps([t.strip() for t in body.tags if t.strip()]),
+                statement, _levels(statement, body.follow_ups), time.time()))
+    return _custom_row(slug)
+
+
+@router.patch("/custom/{slug}")
+async def edit_custom(slug: str, body: CustomPatch):
+    p = _own(slug)
+    title = p["title"] if body.title is None else body.title.strip()
+    statement = p["note"] if body.statement is None else body.statement.strip()
+    if not title or not statement:
+        raise HTTPException(400, "title and statement required")
+    diff = p["difficulty"] if body.difficulty is None else body.difficulty
+    if diff not in DIFFICULTIES:
+        raise HTTPException(400, "difficulty must be Easy, Medium or Hard")
+    old = json.loads(p["levels_json"]) if p["levels_json"] else []
+    follow = [lv["text"] for lv in old[1:]] if body.follow_ups is None else body.follow_ups
+    levels = _levels(statement, follow)
+    changed = levels != p["levels_json"] or statement != p["note"]
+    has_spec = bool(db.one("SELECT 1 FROM problem_specs WHERE problem_id=?", (p["id"],)) or
+                    db.one("SELECT 1 FROM problem_briefs WHERE problem_id=?", (p["id"],)))
+    if changed and has_spec and not body.rebuild:
+        raise HTTPException(409, "tests already exist; send rebuild=true to drop them and build again")
+    tags = p["tags_json"] if body.tags is None else json.dumps([t.strip() for t in body.tags if t.strip()])
+    db.execute("UPDATE problems SET title=?, difficulty=?, tags_json=?, note=?, levels_json=? WHERE id=?",
+               (title, diff, tags, statement, levels, p["id"]))
+    if changed and has_spec:  # attempts stay; they rebind to the new tests lazily
+        db.execute("DELETE FROM problem_specs WHERE problem_id=?", (p["id"],))
+        db.execute("DELETE FROM problem_briefs WHERE problem_id=?", (p["id"],))
+        db.execute("DELETE FROM jobs WHERE type IN ('code_spec','code_spec_batch') AND ref_id=? AND status='queued'", (p["id"],))
+        db.execute("UPDATE attempts SET spec_id=NULL WHERE problem_id=?", (p["id"],))
+    return _custom_row(slug)
+
+
+@router.delete("/custom/{slug}")
+async def delete_custom(slug: str):
+    p = _own(slug)
+    if db.one("SELECT 1 FROM attempts WHERE problem_id=?", (p["id"],)):
+        db.execute("UPDATE problems SET hidden=1 WHERE id=?", (p["id"],))
+        return {"ok": True, "hidden": True}
+    db.execute("DELETE FROM jobs WHERE type IN ('code_spec','code_spec_batch') AND ref_id=? AND status='queued'", (p["id"],))
+    db.execute("DELETE FROM problems WHERE id=?", (p["id"],))
+    return {"ok": True, "hidden": False}
+
+
 # ---------- one problem ----------
 
 def _visible_cases(cases: list[dict]) -> list[dict]:
@@ -187,7 +292,7 @@ def _visible_cases(cases: list[dict]) -> list[dict]:
 @router.get("/problems/{slug}")
 async def get_problem(slug: str):
     p = _problem(slug)
-    row = next(r for r in roadmap_rows() if r["id"] == p["id"])
+    row = next(r for r in roadmap_rows(include_hidden=True) if r["id"] == p["id"])
     sp = handlers.latest_spec(p["id"])
     out = {"problem": row, "job": _code_job(p["id"]), "spec": None, "brief": handlers.latest_brief(p["id"]), "levels_text": json.loads(p["levels_json"]) if p["levels_json"] else None}
     if sp:

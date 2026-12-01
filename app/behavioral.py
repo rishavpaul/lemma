@@ -3,6 +3,7 @@ question and attempts graded by a staff-level judge (job `behavioral_review`).
 
 Answers are transcripts of the user's own speech or writing: they stay in the database and are never logged."""
 import json
+import re
 import time
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -30,6 +31,20 @@ class StoryBody(BaseModel):
     notes: str = ""
 
 
+class NewQuestion(BaseModel):
+    competency: str
+    title: str | None = None
+    prompt: str
+    look_for: str = ""
+
+
+class QuestionPatch(BaseModel):
+    competency: str | None = None
+    title: str | None = None
+    prompt: str | None = None
+    look_for: str | None = None
+
+
 def _question(qid: int) -> dict:
     q = db.one("SELECT * FROM behavioral_questions WHERE id=?", (qid,))
     if not q:
@@ -48,12 +63,14 @@ def _score(a: dict) -> float | None:
     return json.loads(a["result_json"]).get("overall_score") if a.get("result_json") else None
 
 
-def status_map() -> dict[str, dict]:
+def status_map(include_hidden: bool = False) -> dict[str, dict]:
     """Per question id (as text): title and status. Done once an answer has been graded; attempted once drafted or submitted."""
     graded = {r["question_id"] for r in db.rows("SELECT DISTINCT question_id FROM behavioral_attempts WHERE status='done'")}
     tried = {r["question_id"] for r in db.rows("SELECT question_id FROM behavioral_attempts UNION SELECT question_id FROM behavioral_drafts WHERE text != ''")}
-    return {str(q["id"]): {"title": q["title"], "status": "done" if q["id"] in graded else "attempted" if q["id"] in tried else "todo"}
-            for q in db.rows("SELECT id, title FROM behavioral_questions WHERE active=1")}
+    where = "active=1" if include_hidden else "active=1 AND hidden=0"
+    return {str(q["id"]): {"title": q["title"], "hidden": bool(q["hidden"]),
+                           "status": "done" if q["id"] in graded else "attempted" if q["id"] in tried else "todo"}
+            for q in db.rows(f"SELECT id, title, hidden FROM behavioral_questions WHERE {where}")}
 
 
 def competencies() -> list[dict]:
@@ -69,9 +86,10 @@ async def overview():
         latest[a["question_id"]] = _score(a)
     counts = {r["question_id"]: r["n"] for r in db.rows("SELECT question_id, COUNT(*) n FROM behavioral_attempts GROUP BY question_id")}
     questions = [{"id": q["id"], "slug": q["slug"], "competency": q["competency"], "title": q["title"], "prompt": q["prompt"],
+                  "source": q["source"], "is_custom": q["source"] == "user",
                   "status": status[str(q["id"])]["status"], "story_id": (drafts.get(q["id"]) or {}).get("story_id"),
                   "last_score": latest.get(q["id"]), "attempts": counts.get(q["id"], 0)}
-                 for q in db.rows("SELECT * FROM behavioral_questions WHERE active=1 ORDER BY ord")]
+                 for q in db.rows("SELECT * FROM behavioral_questions WHERE active=1 AND hidden=0 ORDER BY ord")]
     stories = db.rows("SELECT id, title, notes, updated_at FROM behavioral_stories ORDER BY id")
     for s in stories:
         s["question_ids"] = [q["id"] for q in questions if q["story_id"] == s["id"]]
@@ -87,7 +105,7 @@ async def get_question(qid: int):
         a["result"] = json.loads(a.pop("result_json")) if a.get("result_json") else None
         a["job"] = db.one("SELECT id, status, error_kind, error FROM jobs WHERE type='behavioral_review' AND ref_id=? ORDER BY id DESC LIMIT 1", (a["id"],))
     comp = next((c for c in competencies() if c["key"] == q["competency"]), None)
-    return {**q, "competency_name": comp["name"] if comp else q["competency"], "competency_why": comp["why"] if comp else "",
+    return {**q, "is_custom": q["source"] == "user", "competency_name": comp["name"] if comp else q["competency"], "competency_why": comp["why"] if comp else "",
             "draft": d["text"], "story_id": d["story_id"], "attempts": attempts,
             "stories": db.rows("SELECT id, title, notes FROM behavioral_stories ORDER BY id")}
 
@@ -207,3 +225,60 @@ async def handle_review(job: dict) -> None:
     if not r.get("answers_the_question", True):
         r["overall_score"] = min(r["overall_score"], 2.0)  # the rubric's cap, enforced in code so a generous model cannot lift it
     db.execute("UPDATE behavioral_attempts SET status='done', result_json=?, model=? WHERE id=?", (json.dumps(r), model, a["id"]))
+
+
+def _check_competency(key: str) -> str:
+    if key not in {c["key"] for c in competencies()}:
+        raise HTTPException(400, "unknown competency")
+    return key
+
+
+def _custom(qid: int) -> dict:
+    q = _question(qid)
+    if q["source"] != "user":
+        raise HTTPException(409, "only your own questions can be changed")
+    return q
+
+
+def _title_from(prompt: str) -> str:
+    return (prompt.split("?")[0].strip() or prompt.strip())[:80]
+
+
+@router.post("/questions")
+async def create_question(body: NewQuestion):
+    comp, prompt = _check_competency(body.competency), body.prompt.strip()
+    if not prompt:
+        raise HTTPException(400, "prompt required")
+    title = (body.title or "").strip() or _title_from(prompt)
+    slug = "custom-" + (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "question")
+    if db.one("SELECT 1 FROM behavioral_questions WHERE slug=?", (slug,)):
+        slug += f"-{int(time.time() * 1000)}"
+    base = db.one("SELECT COALESCE(MAX(ord), 0) m FROM behavioral_questions")["m"]
+    qid = db.execute("INSERT INTO behavioral_questions(slug,competency,title,prompt,look_for,ord,active,created_at,source,hidden) "
+                     "VALUES(?,?,?,?,?,?,1,?,'user',0)", (slug, comp, title, prompt, body.look_for.strip(), base + 1, time.time()))
+    return _question(qid) | {"is_custom": True}
+
+
+@router.patch("/questions/{qid}")
+async def edit_question(qid: int, body: QuestionPatch):
+    q = _custom(qid)
+    comp = _check_competency(body.competency) if body.competency is not None else q["competency"]
+    prompt = q["prompt"] if body.prompt is None else body.prompt.strip()
+    title = q["title"] if body.title is None else body.title.strip()
+    if not prompt or not title:
+        raise HTTPException(400, "title and prompt required")
+    look = q["look_for"] if body.look_for is None else body.look_for.strip()
+    db.execute("UPDATE behavioral_questions SET competency=?, title=?, prompt=?, look_for=? WHERE id=?", (comp, title, prompt, look, qid))
+    return _question(qid) | {"is_custom": True}
+
+
+@router.delete("/questions/{qid}")
+async def delete_question(qid: int):
+    _custom(qid)
+    if db.one("SELECT 1 FROM behavioral_attempts WHERE question_id=?", (qid,)) or \
+            db.one("SELECT 1 FROM behavioral_drafts WHERE question_id=? AND text != ''", (qid,)):
+        db.execute("UPDATE behavioral_questions SET hidden=1 WHERE id=?", (qid,))
+        return {"ok": True, "hidden": True}
+    db.execute("DELETE FROM behavioral_drafts WHERE question_id=?", (qid,))
+    db.execute("DELETE FROM behavioral_questions WHERE id=?", (qid,))
+    return {"ok": True, "hidden": False}

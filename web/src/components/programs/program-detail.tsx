@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { api } from "@/lib/api";
 import { dayLabel, localDay, setItemDay, setMembership, todayIso, type Program, type ProgramDetailItem } from "@/lib/programs";
 import { cn } from "@/lib/utils";
+import { AddItems } from "./new-program";
 import { DIFF, ItemTitle, Mark, WEEKEND_WEIGHT, field, kindWord } from "./shared";
 
 type Group = { key: string; title: string; date: string | null; items: ProgramDetailItem[] };
@@ -58,7 +59,7 @@ function ScheduleDialog({ p, onClose, run }: { p: Program; onClose: () => void; 
 }
 
 export function ProgramDetail({ p, reload, onBack, onDeleted }: { p: Program; reload: () => void; onBack: () => void; onDeleted: () => void }) {
-  const [scheduling, setScheduling] = useState(false);
+  const [scheduling, setScheduling] = useState(false), [adding, setAdding] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const today = todayIso();
   const run = async (fn: () => Promise<unknown>) => { try { await fn(); } catch (e) { toast.error((e as Error).message); } reload(); };
@@ -75,6 +76,7 @@ export function ProgramDetail({ p, reload, onBack, onDeleted }: { p: Program; re
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <h2 className="font-serif text-[1.8rem] font-medium leading-tight tracking-tight">{p.name}</h2>
         <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>Add items</Button>
           <Button size="sm" variant="ghost" onClick={() => setScheduling(true)}>Schedule</Button>
           <Button size="sm" variant="ghost" onClick={() => setName(p.name)}>Rename</Button>
           <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Delete “${p.name}”? The problems and your progress stay.`)) void run(async () => { await api(`/api/programs/${p.id}`, { method: "DELETE" }); onDeleted(); }); }}>Delete</Button>
@@ -111,7 +113,7 @@ export function ProgramDetail({ p, reload, onBack, onDeleted }: { p: Program; re
       )}
 
       {p.items.length === 0 ? (
-        <p className="mt-5 text-[15px] text-muted-foreground">Empty. Use the bookmark on a problem on the <Link href="/code/" className="underline underline-offset-4">Code</Link> page or a question on the <Link href="/questions/" className="underline underline-offset-4">Questions</Link> page.</p>
+        <p className="mt-5 text-[15px] text-muted-foreground">Empty. Use Add items, or the bookmark on a problem on the <Link href="/code/" className="underline underline-offset-4">Code</Link> page or a question on the <Link href="/questions/" className="underline underline-offset-4">Questions</Link> page.</p>
       ) : gs.map((g) => {
         const done = g.items.filter((i) => i.status === "done").length;
         const isToday = g.date === today, late = !!g.date && g.date < today && done < g.items.length;
@@ -150,6 +152,7 @@ export function ProgramDetail({ p, reload, onBack, onDeleted }: { p: Program; re
         );
       })}
 
+      {adding && <AddItems p={p} onClose={() => setAdding(false)} reload={reload} />}
       {scheduling && <ScheduleDialog p={p} onClose={() => setScheduling(false)} run={run} />}
       {name !== null && (
         <Dialog open onOpenChange={(o) => { if (!o) setName(null); }}>

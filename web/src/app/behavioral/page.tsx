@@ -2,17 +2,19 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Page, PageHeader, Section, Tomb } from "@/components/shell/page-header";
 import { ScoreChip } from "@/components/score-chip";
 import { AddToProgram, FocusSelect } from "@/components/programs/add-to-program";
 import { StoryDialog } from "@/components/behavioral/story-dialog";
+import { BehavioralQuestionDialog } from "@/components/behavioral/question-dialog";
+import { HIDE_NOTE, Mine, customError } from "@/components/custom/mine";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { inProgram, useFocus, usePrograms } from "@/lib/programs";
-import type { BStatus, Overview, Story } from "@/lib/behavioral";
+import type { BQuestion, BStatus, Overview, Story } from "@/lib/behavioral";
 import { cn } from "@/lib/utils";
 
 const field = "h-10 rounded-[3px] bg-card px-3 text-[15px] outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring";
@@ -30,6 +32,7 @@ export default function BehavioralPage() {
   const [focus, setFocus] = useFocus();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Story | "new" | null>(null);
+  const [qDialog, setQDialog] = useState<number | "new" | null>(null);
   const focusProgram = programs.data?.find((p) => p.id === focus) ?? null;
 
   const byId = useMemo(() => new Map((data?.stories ?? []).map((s) => [s.id, s])), [data]);
@@ -52,9 +55,16 @@ export default function BehavioralPage() {
     try { await api(`/api/behavioral/stories/${s.id}`, { method: "DELETE" }); reload(); } catch (e) { toast.error((e as Error).message); }
   }
 
+  const mine = (x: BQuestion) => Boolean(x.is_custom) || x.source === "user";
+  async function removeQuestion(x: BQuestion) {
+    if (!window.confirm(`Delete “${x.title}”? ${HIDE_NOTE}`)) return;
+    try { await api(`/api/behavioral/questions/${x.id}`, { method: "DELETE" }); reload(); toast.success("Question removed"); } catch (e) { toast.error(customError(e)); }
+  }
+
   return (
     <Page>
-      <PageHeader title="Behavioral" subtitle="Leadership and behavioral rounds, judged at the staff bar. Build a handful of strong stories, map each question to one, answer out loud, and see how a staff hiring committee would read it." />
+      <PageHeader title="Behavioral" subtitle="Leadership and behavioral rounds, judged at the staff bar. Build a handful of strong stories, map each question to one, answer out loud, and see how a staff hiring committee would read it."
+        actions={<Button variant="outline" onClick={() => setQDialog("new")}><Plus />Add your own question</Button>} />
 
       <p className="rise -mt-6 mb-12 text-[15px] text-muted-foreground">
         <span className="num text-lead">{done}</span> of {data.questions.length} questions graded. {data.stories.length} {data.stories.length === 1 ? "story" : "stories"},
@@ -104,6 +114,9 @@ export default function BehavioralPage() {
                     <Link href={`/behavioral/question/?id=${x.id}`} className={cn("font-serif text-[1.1rem] hover:underline hover:underline-offset-4", x.status === "done" && "text-muted-foreground")}>{x.title}</Link>
                     {x.story_id && byId.get(x.story_id) && <span className="ml-2 text-[13px] text-muted-foreground">with {byId.get(x.story_id)!.title}</span>}
                   </div>
+                  {mine(x) && <Mine />}
+                  {mine(x) && <Button variant="ghost" size="icon-sm" aria-label="Edit this question" title="Edit" onClick={() => setQDialog(x.id)}><Pencil /></Button>}
+                  {mine(x) && <Button variant="ghost" size="icon-sm" aria-label="Delete this question" title="Delete" onClick={() => removeQuestion(x)}><Trash2 /></Button>}
                   {x.last_score != null && <ScoreChip score={x.last_score} />}
                   <AddToProgram item={{ kind: "behavioral", ref: String(x.id) }} programs={programs.data} reload={programs.reload} />
                 </li>
@@ -114,6 +127,7 @@ export default function BehavioralPage() {
       })}
       {visible.length === 0 && <p className="text-[15px] text-muted-foreground">{focusProgram ? "No behavioral questions in this program match." : <>No question matches &ldquo;{q}&rdquo;.</>}</p>}
 
+      {qDialog != null && <BehavioralQuestionDialog competencies={data.competencies} editId={qDialog === "new" ? null : qDialog} onClose={() => setQDialog(null)} onSaved={() => reload()} />}
       {editing && <StoryDialog story={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => reload()} />}
     </Page>
   );

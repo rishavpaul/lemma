@@ -223,6 +223,7 @@ export interface CodeProblem {
   status: "todo" | "attempted" | "done"; rating: Rating | null; attempts: number; solved_at: number | null; level_cleared: number | null;
   needs_review: boolean; last_attempt_id: number | null; last_attempt_status: "in_progress" | "solved" | null; last_worked: number | null;
   last_run: { passed: number; total: number; status: string; kind: string } | null;
+  is_custom?: number | boolean; source?: string;
 }
 export interface CodeStats {
   total: number; done: number; clean: number; by_difficulty: Record<string, { done: number; total: number }>;

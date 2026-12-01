@@ -1,46 +1,29 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
-import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, Page, PageHeader } from "@/components/shell/page-header";
-import { api } from "@/lib/api";
 import { useFocus, usePrograms } from "@/lib/programs";
 import { Today } from "@/components/programs/today";
 import { ProgramIndex } from "@/components/programs/program-index";
 import { ProgramDetail } from "@/components/programs/program-detail";
-import { field } from "@/components/programs/shared";
+import { NewProgram } from "@/components/programs/new-program";
 
 function ProgramsView() {
   const all = usePrograms();
   const router = useRouter();
   const sel = Number(useSearchParams().get("id")) || null;
   const [focus, setFocus] = useFocus();
-  const [open, setOpen] = useState(false), [name, setName] = useState("");
   const reload = all.reload;
   const openProgram = (id: number | null) => router.push(id ? `/programs/?id=${id}` : "/programs/");
   const current = sel && all.data ? all.data.find((p) => p.id === sel) : null;
-
-  async function create() {
-    try { const r = await api<{ id: number }>("/api/programs", { method: "POST", body: { name } }); setName(""); setOpen(false); reload(); openProgram(r.id); }
-    catch (e) { toast.error((e as Error).message); }
-  }
 
   return (
     <Page>
       <PageHeader title="Programs" subtitle="A finite set of coding problems, design questions and behavioral questions for one goal, such as a company's practical round."
         actions={
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger render={<Button variant="outline"><Plus />New program</Button>} />
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader><DialogTitle>New program</DialogTitle></DialogHeader>
-              <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) void create(); }} placeholder="Name it, such as Practical round prep" aria-label="Program name" className={field} />
-              <Button disabled={!name.trim()} onClick={create}>Create</Button>
-            </DialogContent>
-          </Dialog>
+          <NewProgram onCreated={(id) => { reload(); openProgram(id); }} />
         } />
       {all.error ? (
         <Empty title="Could not load programs"><Button variant="outline" onClick={reload}>Try again</Button></Empty>

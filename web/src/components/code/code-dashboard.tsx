@@ -2,11 +2,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronRight, Loader2, Search, Sparkles, Wand2, X } from "lucide-react";
+import { ChevronRight, Loader2, Plus, Search, Sparkles, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Page, PageHeader, Section, Tomb } from "@/components/shell/page-header";
+import { Mine } from "@/components/custom/mine";
+import { CustomProblemDialog, MyProblemActions, isMine } from "@/components/code/custom-problem-form";
 import { Pill, ScoreChip } from "@/components/score-chip";
 import { RunWith } from "@/components/llm/run-with";
 import { api, withModel } from "@/lib/api";
@@ -49,7 +51,7 @@ function SpecPill({ p }: { p: CodeProblem }) {
 }
 
 /** One problem on one line. The note and topics are there to scan on wide screens, in full on hover. */
-function Row({ p, topics, programs, reloadPrograms }: { p: CodeProblem; topics: Record<string, string>; programs: Program[] | null; reloadPrograms: () => void }) {
+function Row({ p, topics, programs, reloadPrograms, onEdit, onChanged }: { p: CodeProblem; topics: Record<string, string>; programs: Program[] | null; reloadPrograms: () => void; onEdit: (p: CodeProblem) => void; onChanged: () => void }) {
   const tags = p.tags.map((t) => topics[t] ?? t).join(", ");
   const detail = [p.note, tags && `Topics: ${tags}.`].filter(Boolean).join(" ");
   return (
@@ -57,10 +59,11 @@ function Row({ p, topics, programs, reloadPrograms }: { p: CodeProblem; topics: 
       <Link href={href(p.slug)} title={detail}
         className="group grid min-w-0 flex-1 grid-cols-[1.1rem_2.4rem_minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-[3px] px-3 py-2 transition-colors hover:bg-muted lg:grid-cols-[1.1rem_2.4rem_minmax(0,19rem)_minmax(0,1fr)_auto]">
         <StatusIcon p={p} />
-        <span className="num text-[13px] text-muted-foreground">{p.num ?? "build"}</span>
+        <span className="num text-[13px] text-muted-foreground">{p.num ?? (isMine(p) ? "" : "build")}</span>
         <span className={cn("truncate font-serif text-[1.1rem] group-hover:underline group-hover:underline-offset-4", p.status === "done" && "text-muted-foreground")}>{p.title}</span>
         <span className="hidden truncate text-[13px] text-muted-foreground lg:block">{p.note}</span>
         <span className="flex items-baseline justify-end gap-2">
+          {isMine(p) && <Mine />}
           {p.premium && <Pill>premium</Pill>}
           {p.levels != null && <Pill tone={p.level_cleared ? "code" : "muted"}>{p.level_cleared ?? 0} of {p.levels} levels</Pill>}
           {p.rating && p.status === "done" && p.rating !== "clean" && <Pill tone="signal">{p.rating === "hints" ? "hints" : "solution"}</Pill>}
@@ -69,6 +72,7 @@ function Row({ p, topics, programs, reloadPrograms }: { p: CodeProblem; topics: 
           <span className={cn("w-14 text-right text-[13px] font-medium", DIFF[p.difficulty])}>{p.difficulty}</span>
         </span>
       </Link>
+      {isMine(p) && <MyProblemActions p={p} onEdit={onEdit} onChanged={onChanged} />}
       <AddToProgram item={{ kind: "code", ref: p.slug }} programs={programs} reload={reloadPrograms} />
     </li>
   );
@@ -91,9 +95,9 @@ function BuildTests({ count, body, disclose, reload, className }: { count: numbe
 }
 
 /** A chapter folds to one line: name, what comes next in it, and how far along it is. Open, it lists every problem. */
-function Chapter({ ph, shown, open, onToggle, topics, filtered, programs, reloadPrograms, reload }: {
+function Chapter({ ph, shown, open, onToggle, topics, filtered, programs, reloadPrograms, reload, onEdit }: {
   ph: CodePhase; shown: CodeProblem[]; open: boolean; onToggle: () => void; topics: Record<string, string>; filtered: boolean;
-  programs: Program[] | null; reloadPrograms: () => void; reload: () => void;
+  programs: Program[] | null; reloadPrograms: () => void; reload: () => void; onEdit: (p: CodeProblem) => void;
 }) {
   const [ask, setAsk] = useState(false);
   const done = ph.problems.filter((x) => x.status === "done").length;
@@ -124,7 +128,7 @@ function Chapter({ ph, shown, open, onToggle, topics, filtered, programs, reload
               <BuildTests count={missing} body={{ phase: ph.num }} reload={reload} disclose={`Build this chapter's tests (${missing}) with…`} />
             </div>
           )}
-          <ul className="pl-5">{shown.map((x) => <Row key={x.id} p={x} topics={topics} programs={programs} reloadPrograms={reloadPrograms} />)}</ul>
+          <ul className="pl-5">{shown.map((x) => <Row key={x.id} p={x} topics={topics} programs={programs} reloadPrograms={reloadPrograms} onEdit={onEdit} onChanged={reload} />)}</ul>
         </div>
       )}
     </section>
@@ -270,6 +274,7 @@ export function CodeDashboard() {
   const focusProgram = programs.data?.find((x) => x.id === focus) ?? null;  // a deleted program stops narrowing
   const [picked, setPicked] = useState<number[] | null>(readOpen);  // chapters opened by hand, remembered across visits
   const [buildAll, setBuildAll] = useState(false);
+  const [form, setForm] = useState<CodeProblem | "new" | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const roadRef = useRef<HTMLDivElement>(null);
   useEffect(() => {  // "/" jumps to the search box, like most search UIs
@@ -312,7 +317,11 @@ export function CodeDashboard() {
   return (
     <Page wide>
       <PageHeader title="Code" subtitle="160 problems and five multi-level builds on real Java. Every test is checked against brute force; a staff-level review reads your code."
-        actions={toPrepare > 0 && !buildAll ? <Button variant="outline" onClick={() => setBuildAll(true)}><Wand2 />Build all missing tests ({toPrepare})</Button> : undefined} />
+        actions={<div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setForm("new")}><Plus />Add your own problem</Button>
+          {toPrepare > 0 && !buildAll ? <Button variant="outline" onClick={() => setBuildAll(true)}><Wand2 />Build all missing tests ({toPrepare})</Button> : null}
+        </div>} />
+      {form && <CustomProblemDialog problem={form === "new" ? null : form} onClose={() => setForm(null)} onChanged={() => { void road.reload(); }} />}
       {buildAll && toPrepare > 0 && (
         <div className="mb-12 max-w-3xl">
           <p className="font-serif text-[1.35rem]">Build all missing tests ({toPrepare}) with…</p>
@@ -395,12 +404,18 @@ export function CodeDashboard() {
                       {list.map((ph) => (
                         <Chapter key={ph.num} ph={ph} shown={ph.shown} topics={topics} filtered={filtered}
                           open={filtered || open.includes(ph.num)} onToggle={() => toggle(ph.num)}
-                          programs={programs.data} reloadPrograms={programs.reload} reload={() => { void road.reload(); }} />
+                          programs={programs.data} reloadPrograms={programs.reload} reload={() => { void road.reload(); }} onEdit={(x) => setForm(x)} />
                       ))}
                     </div>
                   </div>
                 );
               })
+            )}
+            {road.data && !road.data.phases.some((ph) => ph.num === 200) && !filtered && (
+              <div className="mt-2 mb-10">
+                <h3 className="mb-1 px-4 text-[14px] font-semibold">My problems</h3>
+                <p className="px-4 text-[14px] text-muted-foreground">Nothing here yet. Add a problem you were given, then build its tests with the model you choose.</p>
+              </div>
             )}
             <p className="mt-4 text-[13px] text-muted-foreground">Opening a problem asks which model should write it. Building a chapter ahead takes about a minute per problem.</p>
           </div>

@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from . import (
     behavioral,
     config,
+    content,
     costs,
     db,
     decks,
@@ -57,9 +58,7 @@ async def lifespan(app: FastAPI):
     if copied:
         log.info("seeded config files: %s", copied)
     db.init_schema()
-    db.sync_questions()
-    db.sync_problems()
-    db.sync_behavioral()
+    content.startup()
     log.info("db ready")
     swept = transcribe.sweep_audio()
     if swept:
@@ -221,7 +220,7 @@ class NewQuestion(BaseModel):
 async def list_questions(include_hints: bool = False):
     out = []
     imported = decks.question_ids_with_decks()
-    for q in db.rows("SELECT q.* FROM questions q ORDER BY q.is_custom, q.id"):
+    for q in db.rows("SELECT q.* FROM questions q WHERE q.hidden=0 ORDER BY q.is_custom, q.id"):
         q["has_deck"] = q["id"] in imported
         q["stresses"] = json.loads(q.pop("stresses_json") or "[]")
         if not include_hints:
@@ -243,9 +242,42 @@ async def add_question(body: NewQuestion):
     slug = "custom-" + re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40]
     if db.one("SELECT 1 FROM questions WHERE slug=?", (slug,)):
         slug += f"-{int(time.time())}"
-    qid = db.execute("INSERT INTO questions(slug,title,prompt,stresses_json,crux_hints,is_custom,created_at) "
-                     "VALUES(?,?,?,?,'',1,?)", (slug, title, prompt, json.dumps(config.DIMENSIONS), time.time()))
+    qid = db.execute("INSERT INTO questions(slug,title,prompt,stresses_json,crux_hints,is_custom,created_at,source) "
+                     "VALUES(?,?,?,?,'',1,?,'user')", (slug, title, prompt, json.dumps(config.DIMENSIONS), time.time()))
     return _question(qid)
+
+
+class QuestionPatch(BaseModel):
+    title: str | None = None
+    prompt: str | None = None
+
+
+def _custom_question(qid: int) -> dict:
+    q = _question(qid)
+    if not q["is_custom"]:
+        raise HTTPException(409, "only your own questions can be changed")
+    return q
+
+
+@app.patch("/api/questions/{qid}")
+async def edit_question(qid: int, body: QuestionPatch):
+    q = _custom_question(qid)
+    title = q["title"] if body.title is None else body.title.strip()
+    prompt = q["prompt"] if body.prompt is None else body.prompt.strip()
+    if not title or not prompt:
+        raise HTTPException(400, "title and prompt required")
+    db.execute("UPDATE questions SET title=?, prompt=? WHERE id=?", (title, prompt, qid))
+    return _question(qid)
+
+
+@app.delete("/api/questions/{qid}")
+async def delete_question(qid: int):
+    _custom_question(qid)
+    if db.one("SELECT 1 FROM sessions WHERE question_id=?", (qid,)):
+        db.execute("UPDATE questions SET hidden=1 WHERE id=?", (qid,))
+        return {"ok": True, "hidden": True}
+    db.execute("DELETE FROM questions WHERE id=?", (qid,))
+    return {"ok": True, "hidden": False}
 
 
 # ---- sessions ------------------------------------------------------------------
@@ -261,7 +293,7 @@ async def create_session(body: NewSession):
     if body.question_id:
         qid = _question(body.question_id)["id"]
     elif body.mode == "random":
-        qid = random.choice(db.rows("SELECT id FROM questions"))["id"]
+        qid = random.choice(db.rows("SELECT id FROM questions WHERE hidden=0"))["id"]
     else:
         raise HTTPException(400, "question_id or mode required")
     conn = db.connect()
@@ -506,6 +538,7 @@ async def delete_session(sid: int):
 
 app.include_router(code_routes.router)
 app.include_router(programs.router)
+app.include_router(content.router)
 app.include_router(behavioral.router)
 app.include_router(decks.router)
 

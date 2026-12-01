@@ -3,14 +3,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowRight, Loader2, Plus } from "lucide-react";
+import { ArrowRight, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Page, PageHeader, Statement } from "@/components/shell/page-header";
 import { ScoreChip } from "@/components/score-chip";
 import { api } from "@/lib/api";
+import { HIDE_NOTE, Mine, customError } from "@/components/custom/mine";
 import { ModePicker } from "@/components/mode-picker";
 import { modeBody, useStartMode } from "@/lib/start-mode";
 import { speech } from "@/lib/speech";
@@ -33,6 +34,7 @@ export default function Library() {
   const focusProgram = programs.data?.find((x) => x.id === focus) ?? null;
   const { data, reload } = useApi<QuestionListItem[]>(`/api/questions?include_hints=${hints}`);
   const [title, setTitle] = useState(""), [prompt, setPrompt] = useState(""), [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null), [err, setErr] = useState("");
   const [starting, setStarting] = useState<number | null>(null);
 
   async function start(id: number) {
@@ -41,9 +43,19 @@ export default function Library() {
     try { const s = await api<{ id: number }>("/api/sessions", { method: "POST", body: { question_id: id, ...modeBody(startMode) } }); router.push(`/session/?id=${s.id}`); }
     catch (e) { toast.error((e as Error).message); setStarting(null); }
   }
-  async function add() {
-    try { await api("/api/questions", { method: "POST", body: { title, prompt } }); setTitle(""); setPrompt(""); setOpen(false); reload(); toast.success("Question added"); }
-    catch (e) { toast.error((e as Error).message); }
+  function openForm(x?: QuestionListItem) { setEditId(x?.id ?? null); setTitle(x?.title ?? ""); setPrompt(x?.prompt ?? ""); setErr(""); setOpen(true); }
+  async function save() {
+    setErr("");
+    try {
+      if (editId != null) await api(`/api/questions/${editId}`, { method: "PATCH", body: { title, prompt } });
+      else await api("/api/questions", { method: "POST", body: { title, prompt } });
+      setOpen(false); reload(); toast.success(editId != null ? "Question saved" : "Question added");
+    } catch (e) { setErr(customError(e)); }
+  }
+  async function remove(x: QuestionListItem) {
+    if (!window.confirm(`Delete “${x.title}”? ${HIDE_NOTE}`)) return;
+    try { await api(`/api/questions/${x.id}`, { method: "DELETE" }); reload(); toast.success("Question removed"); }
+    catch (e) { toast.error(customError(e)); }
   }
   const list = (data ?? []).filter((x) => (!focusProgram || inProgram(focusProgram, "design", String(x.id))) && (x.title + x.prompt).toLowerCase().includes(q.toLowerCase()));
 
@@ -52,12 +64,13 @@ export default function Library() {
       <PageHeader title="Questions" subtitle="Every design question. Add the prompts you were given in real interviews."
         actions={
           <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger render={<Button variant="outline"><Plus />Add a question</Button>} />
+            <Button variant="outline" onClick={() => openForm()}><Plus />Add a question</Button>
             <DialogContent className="sm:max-w-lg">
-              <DialogHeader><DialogTitle>Add a question</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{editId != null ? "Edit your question" : "Add a question"}</DialogTitle></DialogHeader>
               <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, such as Design a rate limiter" className={field} />
               <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="The prompt, as the interviewer said it" rows={5} className={field + " h-auto py-2.5 leading-relaxed"} />
-              <Button variant="design" disabled={!title.trim() || !prompt.trim()} onClick={add}>Add question</Button>
+              {err && <p role="alert" className="text-[14px] text-coral">{err}</p>}
+              <Button variant="design" disabled={!title.trim() || !prompt.trim()} onClick={save}>{editId != null ? "Save" : "Add question"}</Button>
             </DialogContent>
           </Dialog>
         } />
@@ -83,12 +96,18 @@ export default function Library() {
                 <p className="mt-3 text-[14px] text-muted-foreground">
                   Stresses {x.stresses.map(dimLabel).join(", ")}.{" "}
                   {x.attempts ? `${x.attempts} attempt${x.attempts === 1 ? "" : "s"}.` : "Not attempted."}{" "}
-                  {x.is_custom ? " Your own question." : ""}
+                  {x.is_custom ? <Mine /> : null}
                 </p>
                 {hints && x.crux_hints && <Statement label="Hint" className="mt-4 max-w-[66ch] bg-card px-4 py-3 text-[1rem]">{x.crux_hints}</Statement>}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:flex-col md:items-end md:pt-2">
                 {x.last_score != null && <ScoreChip score={x.last_score} className="md:mb-1" />}
+                {x.is_custom ? (
+                  <span className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon-sm" aria-label="Edit this question" title="Edit" onClick={() => openForm(x)}><Pencil /></Button>
+                    <Button variant="ghost" size="icon-sm" aria-label="Delete this question" title="Delete" onClick={() => remove(x)}><Trash2 /></Button>
+                  </span>
+                ) : null}
                 <AddToProgram item={{ kind: "design", ref: String(x.id) }} programs={programs.data} reload={programs.reload} />
                 {x.has_deck && <Link href={`/learn/?q=${x.id}`} className="text-[15px] underline-offset-4 hover:underline">Learn</Link>}
                 <Button variant="design" disabled={starting !== null} onClick={() => start(x.id)}>{starting === x.id ? <Loader2 className="animate-spin" /> : null}Practice<ArrowRight /></Button>

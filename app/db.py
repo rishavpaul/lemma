@@ -17,7 +17,8 @@ SCHEMA = f"""
     CREATE TABLE IF NOT EXISTS questions(
         id INTEGER PRIMARY KEY, slug TEXT UNIQUE, title TEXT NOT NULL, prompt TEXT NOT NULL,
         stresses_json TEXT NOT NULL DEFAULT '[]', crux_hints TEXT NOT NULL DEFAULT '',
-        is_custom INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL);
+        is_custom INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'seed', hidden INTEGER NOT NULL DEFAULT 0);
     DROP INDEX IF EXISTS idx_{_LEGACY_EDIT_JOB}s_question;
     DROP TABLE IF EXISTS {_LEGACY_EDIT_JOB}s;
     DROP TABLE IF EXISTS deck_drafts;
@@ -74,7 +75,8 @@ SCHEMA = f"""
     CREATE TABLE IF NOT EXISTS problems(
         id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, num INTEGER, title TEXT NOT NULL, phase INTEGER NOT NULL, ord INTEGER NOT NULL,
         track TEXT NOT NULL, difficulty TEXT, premium INTEGER NOT NULL DEFAULT 0, tags_json TEXT NOT NULL DEFAULT '[]',
-        note TEXT NOT NULL DEFAULT '', is_build INTEGER NOT NULL DEFAULT 0, levels_json TEXT, created_at REAL NOT NULL);
+        note TEXT NOT NULL DEFAULT '', is_build INTEGER NOT NULL DEFAULT 0, levels_json TEXT, created_at REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'seed', hidden INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS problem_specs(
         id INTEGER PRIMARY KEY, problem_id INTEGER NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
         status TEXT NOT NULL, spec_json TEXT NOT NULL, secrets_json TEXT NOT NULL, cases_json TEXT NOT NULL, report_json TEXT,
@@ -109,7 +111,8 @@ SCHEMA = f"""
         id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at REAL NOT NULL, start_date TEXT, end_date TEXT);
     CREATE TABLE IF NOT EXISTS behavioral_questions(
         id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, competency TEXT NOT NULL, title TEXT NOT NULL, prompt TEXT NOT NULL,
-        look_for TEXT NOT NULL DEFAULT '', ord INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL);
+        look_for TEXT NOT NULL DEFAULT '', ord INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'seed', hidden INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS behavioral_stories(
         id INTEGER PRIMARY KEY, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS behavioral_drafts(
@@ -133,6 +136,13 @@ def init_schema() -> None:
         conn.executescript("BEGIN;\n" + SCHEMA)
         if "model" not in {col["name"] for col in conn.execute("PRAGMA table_info(jobs)")}:
             conn.execute("ALTER TABLE jobs ADD COLUMN model TEXT")
+        for table, col, ddl in (("questions", "source", "TEXT NOT NULL DEFAULT 'seed'"), ("questions", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+                                ("problems", "source", "TEXT NOT NULL DEFAULT 'seed'"), ("problems", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+                                ("behavioral_questions", "source", "TEXT NOT NULL DEFAULT 'seed'"),
+                                ("behavioral_questions", "hidden", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in {c["name"] for c in conn.execute(f"PRAGMA table_info({table})")}:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        conn.execute("UPDATE questions SET source='user' WHERE is_custom=1 AND source='seed'")
         conn.execute("DELETE FROM jobs WHERE type IN (?,?)", (_LEGACY_SCRIPT_JOB, _LEGACY_EDIT_JOB))
         conn.execute("DELETE FROM settings WHERE key IN (?,?,?)", ("model_deck", "model_deck_review", f"model_{_LEGACY_EDIT_JOB}"))
 
@@ -187,17 +197,34 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def _set_visibility(conn: sqlite3.Connection, table: str, valid: set[tuple[str, str]]) -> None:
+    """Rows whose (slug, source) is no longer provided by the seed are hidden, never deleted;
+    rows provided again are shown. User-added rows are never touched."""
+    extra = ", active=?" if table == "behavioral_questions" else ""
+    for r in conn.execute(f"SELECT id, slug, source, hidden FROM {table}").fetchall():
+        if r["source"] == "user":
+            continue
+        want = 0 if (r["slug"], r["source"]) in valid else 1
+        if want != r["hidden"]:
+            conn.execute(f"UPDATE {table} SET hidden=?{extra} WHERE id=?", (want, *((1 - want,) if extra else ()), r["id"]))
+
+
 def sync_questions() -> None:
-    """Upsert questions from config/questions.yaml by slug. Custom questions are untouched."""
+    """Upsert questions from the seed by slug. Custom (user) questions are untouched."""
     conn = connect()
+    valid = set()
     for q in config.load_questions_yaml():
+        src = q["_source"]
+        valid.add((q["slug"], src))
         conn.execute(
-            """INSERT INTO questions(slug,title,prompt,stresses_json,crux_hints,is_custom,created_at)
-               VALUES(?,?,?,?,?,0,?)
+            """INSERT INTO questions(slug,title,prompt,stresses_json,crux_hints,is_custom,created_at,source,hidden)
+               VALUES(?,?,?,?,?,0,?,?,0)
                ON CONFLICT(slug) DO UPDATE SET title=excluded.title, prompt=excluded.prompt,
-                 stresses_json=excluded.stresses_json, crux_hints=excluded.crux_hints""",
+                 stresses_json=excluded.stresses_json, crux_hints=excluded.crux_hints, source=excluded.source, hidden=0
+               WHERE questions.source != 'user' AND (excluded.source = 'seed' OR questions.source IN ('seed', excluded.source))""",
             (q["slug"], q["title"], q["prompt"], json.dumps(q.get("stresses", [])),
-             "\n".join(q.get("crux_hints", [])), time.time()))
+             "\n".join(q.get("crux_hints", [])), time.time(), src))
+    _set_visibility(conn, "questions", valid)
     conn.commit()
 
 
@@ -218,45 +245,53 @@ def execute(sql: str, args: tuple = ()) -> int:
 
 
 def sync_problems() -> None:
-    """Upsert the coding roadmap from config/problems.yaml by slug: 160 problems plus the multi-level builds."""
+    """Upsert the coding roadmap (seed problems plus multi-level builds) by slug."""
     data = config.load_problems_yaml()
     conn = connect()
     now = time.time()
     order = 0
+    valid = set()
     phases = {p["num"]: p for p in data["phases"]}
+    claim = "WHERE problems.source != 'user' AND (excluded.source = 'seed' OR problems.source IN ('seed', excluded.source))"
     for p in data["problems"]:
         order += 1
+        valid.add((p["slug"], p["_source"]))
         conn.execute(
-            """INSERT INTO problems(slug,num,title,phase,ord,track,difficulty,premium,tags_json,note,is_build,levels_json,created_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?)
+            f"""INSERT INTO problems(slug,num,title,phase,ord,track,difficulty,premium,tags_json,note,is_build,levels_json,created_at,source,hidden)
+               VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?,0)
                ON CONFLICT(slug) DO UPDATE SET num=excluded.num, title=excluded.title, phase=excluded.phase, ord=excluded.ord,
                  track=excluded.track, difficulty=excluded.difficulty, premium=excluded.premium, tags_json=excluded.tags_json, note=excluded.note,
-                 levels_json=excluded.levels_json""",
-            (p["slug"], p.get("num"), p["title"], p["phase"], order, phases[p["phase"]]["track"], p.get("difficulty"),
+                 levels_json=excluded.levels_json, source=excluded.source, hidden=0 {claim}""",
+            (p["slug"], p.get("num"), p["title"], p["phase"], order, phases[p["phase"]].get("track", "practical"), p.get("difficulty"),
              int(bool(p.get("premium"))), json.dumps(p.get("tags", [])), p.get("note", ""),
-             json.dumps(p["levels"]) if p.get("levels") else None, now))
-    phase = max(phases) + 1  # builds follow the last phase
+             json.dumps(p["levels"]) if p.get("levels") else None, now, p["_source"]))
+    phase = max(phases) + 1  # builds follow the last seed phase
     for b in data.get("progressions", []):
         order += 1
+        valid.add((b["slug"], b["_source"]))
         conn.execute(
-            """INSERT INTO problems(slug,num,title,phase,ord,track,difficulty,premium,tags_json,note,is_build,levels_json,created_at)
-               VALUES(?,NULL,?,?,?,'practical','Build',0,'[]',?,1,?,?)
-               ON CONFLICT(slug) DO UPDATE SET title=excluded.title, ord=excluded.ord, note=excluded.note, levels_json=excluded.levels_json""",
-            (b["slug"], b["title"], phase, order, f"{b['base']}. {b['time']}.", json.dumps(b["levels"]), now))
+            f"""INSERT INTO problems(slug,num,title,phase,ord,track,difficulty,premium,tags_json,note,is_build,levels_json,created_at,source,hidden)
+               VALUES(?,NULL,?,?,?,'practical','Build',0,'[]',?,1,?,?,?,0)
+               ON CONFLICT(slug) DO UPDATE SET title=excluded.title, ord=excluded.ord, note=excluded.note, levels_json=excluded.levels_json,
+                 source=excluded.source, hidden=0 {claim}""",
+            (b["slug"], b["title"], phase, order, f"{b.get('base', '')}. {b.get('time', '')}.", json.dumps(b["levels"]), now, b["_source"]))
+    _set_visibility(conn, "problems", valid)
     conn.commit()
 
 
 def sync_behavioral() -> None:
-    """Upsert behavioral questions from config/behavioral.yaml by slug; questions no longer listed are hidden, not deleted (attempts keep them)."""
+    """Upsert behavioral questions from the seed by slug; questions no longer provided are hidden, not deleted (attempts keep them)."""
     conn = connect()
     data = config.load_behavioral_yaml()
-    slugs = []
+    valid = set()
     for i, q in enumerate(data.get("questions", [])):
-        slugs.append(q["slug"])
+        valid.add((q["slug"], q["_source"]))
         conn.execute(
-            """INSERT INTO behavioral_questions(slug, competency, title, prompt, look_for, ord, active, created_at) VALUES(?,?,?,?,?,?,1,?)
+            """INSERT INTO behavioral_questions(slug, competency, title, prompt, look_for, ord, active, created_at, source, hidden)
+               VALUES(?,?,?,?,?,?,1,?,?,0)
                ON CONFLICT(slug) DO UPDATE SET competency=excluded.competency, title=excluded.title, prompt=excluded.prompt,
-                 look_for=excluded.look_for, ord=excluded.ord, active=1""",
-            (q["slug"], q["competency"], q["title"], q["prompt"], q.get("look_for", ""), i, time.time()))
-    conn.execute(f"UPDATE behavioral_questions SET active=0 WHERE slug NOT IN ({','.join('?' * len(slugs)) or 'NULL'})", slugs)
+                 look_for=excluded.look_for, ord=excluded.ord, active=1, source=excluded.source, hidden=0
+               WHERE behavioral_questions.source != 'user' AND (excluded.source = 'seed' OR behavioral_questions.source IN ('seed', excluded.source))""",
+            (q["slug"], q["competency"], q["title"], q["prompt"], q.get("look_for", ""), i, time.time(), q["_source"]))
+    _set_visibility(conn, "behavioral_questions", valid)
     conn.commit()

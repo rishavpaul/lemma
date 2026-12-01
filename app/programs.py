@@ -79,14 +79,15 @@ def _design_status() -> dict[str, dict]:
         "SELECT DISTINCT s.question_id FROM session_grades g JOIN sessions s ON s.id=g.session_id WHERE g.status='done'")}
     tried = {r["question_id"] for r in db.rows("SELECT DISTINCT question_id FROM sessions")}
     out = {}
-    for q in db.rows("SELECT id, title FROM questions"):
-        out[str(q["id"])] = {"title": q["title"], "status": "done" if q["id"] in graded else "attempted" if q["id"] in tried else "todo"}
+    for q in db.rows("SELECT id, title, hidden FROM questions"):
+        out[str(q["id"])] = {"title": q["title"], "hidden": bool(q["hidden"]), "status": "done" if q["id"] in graded else "attempted" if q["id"] in tried else "todo"}
     return out
 
 
 def _sources() -> dict[str, dict[str, dict]]:
     """Every problem and question a program item can point at, by kind then ref."""
-    return {"code": {r["slug"]: r for r in code_routes.roadmap_rows()}, "design": _design_status(), "behavioral": behavioral.status_map()}
+    return {"code": {r["slug"]: r for r in code_routes.roadmap_rows(include_hidden=True)}, "design": _design_status(),
+            "behavioral": behavioral.status_map(include_hidden=True)}
 
 
 def _items(pid: int, sources: dict[str, dict[str, dict]]) -> list[dict]:
@@ -95,12 +96,13 @@ def _items(pid: int, sources: dict[str, dict[str, dict]]) -> list[dict]:
         src = sources.get(it["kind"], {}).get(it["ref"])
         if not src:  # the problem or question was removed since it was added
             continue
+        status = "unavailable" if src.get("hidden") else src["status"]  # hidden since it was added; the item stays in the program
         if it["kind"] == "code":
             out.append({"kind": "code", "ref": it["ref"], "title": src["title"], "num": src["num"], "difficulty": src["difficulty"],
-                        "status": src["status"], "rating": src["rating"], "day": it["day"]})
+                        "status": status, "rating": src["rating"], "day": it["day"]})
         else:
             out.append({"kind": it["kind"], "ref": it["ref"], "title": src["title"], "num": None, "difficulty": None,
-                        "status": src["status"], "rating": None, "day": it["day"]})
+                        "status": status, "rating": None, "day": it["day"]})
     return out
 
 
@@ -170,11 +172,11 @@ async def delete_program(pid: int):
 
 def _check_item(body: ItemBody) -> None:
     if body.kind == "code":
-        found = db.one("SELECT 1 FROM problems WHERE slug=?", (body.ref,))
+        found = db.one("SELECT 1 FROM problems WHERE slug=? AND hidden=0", (body.ref,))
     elif body.kind == "design":
-        found = body.ref.isdigit() and db.one("SELECT 1 FROM questions WHERE id=?", (int(body.ref),))
+        found = body.ref.isdigit() and db.one("SELECT 1 FROM questions WHERE id=? AND hidden=0", (int(body.ref),))
     elif body.kind == "behavioral":
-        found = body.ref.isdigit() and db.one("SELECT 1 FROM behavioral_questions WHERE id=? AND active=1", (int(body.ref),))
+        found = body.ref.isdigit() and db.one("SELECT 1 FROM behavioral_questions WHERE id=? AND active=1 AND hidden=0", (int(body.ref),))
     else:
         raise HTTPException(400, f"kind must be one of {KINDS}")
     if not found:
@@ -188,6 +190,32 @@ async def add_item(pid: int, body: ItemBody):
     nxt = db.one("SELECT COALESCE(MAX(ord), 0) + 1 n FROM program_items WHERE program_id=?", (pid,))["n"]
     db.execute("INSERT OR IGNORE INTO program_items(program_id, kind, ref, ord) VALUES(?,?,?,?)", (pid, body.kind, body.ref, nxt))
     return {"ok": True}
+
+
+class BulkBody(BaseModel):
+    items: list[ItemBody]
+
+
+@router.post("/{pid}/items/bulk")
+async def add_items_bulk(pid: int, body: BulkBody):
+    """Append items in order. Items already in the program and refs that do not exist are skipped."""
+    _program(pid)
+    added, skipped = [], []
+    nxt = db.one("SELECT COALESCE(MAX(ord), 0) n FROM program_items WHERE program_id=?", (pid,))["n"]
+    conn = db.connect()
+    for it in body.items:
+        try:
+            _check_item(it)
+        except HTTPException:
+            skipped.append({"kind": it.kind, "ref": it.ref})
+            continue
+        nxt += 1
+        if conn.execute("INSERT OR IGNORE INTO program_items(program_id, kind, ref, ord) VALUES(?,?,?,?)", (pid, it.kind, it.ref, nxt)).rowcount:
+            added.append({"kind": it.kind, "ref": it.ref})
+        else:
+            skipped.append({"kind": it.kind, "ref": it.ref})
+    conn.commit()
+    return {"added": added, "skipped": skipped}
 
 
 @router.delete("/{pid}/items")

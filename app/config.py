@@ -47,11 +47,15 @@ def ensure_dirs() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
 
+# Content files read straight from the seed; never copied into config/. Old copies are imported once (see content.py).
+LAYERED_FILES = ("questions.yaml", "problems.yaml", "behavioral.yaml")
+
+
 def seed_config() -> list[str]:
     """Copy seed files into config/ without overwriting existing (possibly edited) files."""
     copied = []
     for src in SEED_DIR.rglob("*"):
-        if src.is_dir() or src.name.startswith("."):
+        if src.is_dir() or src.name.startswith(".") or src.relative_to(SEED_DIR).as_posix() in LAYERED_FILES:
             continue
         dst = CONFIG_DIR / src.relative_to(SEED_DIR)
         if not dst.exists():
@@ -69,16 +73,38 @@ def load_framework() -> list[dict]:
     return yaml.safe_load(_read("framework.yaml"))["sections"]
 
 
+def _seed_yaml(name: str):
+    return yaml.safe_load((SEED_DIR / name).read_text(encoding="utf-8"))
+
+
+def load_seed_questions() -> list[dict]:
+    return _seed_yaml("questions.yaml")["questions"]
+
+
+def load_seed_problems() -> dict:
+    return _seed_yaml("problems.yaml")
+
+
+def load_seed_behavioral() -> dict:
+    return _seed_yaml("behavioral.yaml")
+
+
 def load_questions_yaml() -> list[dict]:
-    return yaml.safe_load(_read("questions.yaml"))["questions"]
+    """Seed questions (each carries `_source`)."""
+    return [dict(q, _source="seed") for q in load_seed_questions()]
 
 
 def load_problems_yaml() -> dict:
-    return yaml.safe_load(_read("problems.yaml"))
+    """Seed roadmap; problems and builds carry `_source`."""
+    data = dict(load_seed_problems())
+    data["problems"] = [dict(p, _source="seed") for p in data["problems"]]
+    data["progressions"] = [dict(p, _source="seed") for p in data.get("progressions", [])]
+    return data
 
 
 def load_behavioral_yaml() -> dict:
-    return yaml.safe_load(_read("behavioral.yaml"))
+    data = load_seed_behavioral()
+    return {**data, "questions": [dict(q, _source="seed") for q in data.get("questions", [])]}
 
 
 def load_code_gap_tags() -> dict:

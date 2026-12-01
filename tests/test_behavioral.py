@@ -31,6 +31,7 @@ ANSWER = ("I led the migration of our payments service off a shared database. Th
 class BehavioralTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._real_run_claude = grader.run_claude
         grader.run_claude = fake_run_claude
         cls.client = TestClient(main.app)
         cls.client.__enter__()
@@ -38,6 +39,7 @@ class BehavioralTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
+        grader.run_claude = cls._real_run_claude
 
     def wait_done(self, qid: int) -> dict:
         for _ in range(100):
