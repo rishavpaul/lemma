@@ -67,3 +67,18 @@ export function Tomb({ done = true, className, label }: { done?: boolean; classN
     <span {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} className={cn("inline-block size-[0.62em] translate-y-[0.02em] align-baseline", done ? "bg-current" : "border-[1.5px] border-current", className)} />
   );
 }
+
+/** Levels solved as a pie, one equal slice per level: an empty disc when none, a full one when all are solved. */
+export function LevelPie({ cleared, total, className }: { cleared: number; total: number; className?: string }) {
+  const part = total > 0 ? Math.min(cleared / total, 1) : 0;
+  const angle = part * 2 * Math.PI;
+  const slice = `M8 8V0A8 8 0 ${part > 0.5 ? 1 : 0} 1 ${8 + 8 * Math.sin(angle)} ${8 - 8 * Math.cos(angle)}Z`;
+  const label = `${cleared} of ${total} levels solved`;
+  return (
+    <svg viewBox="0 0 16 16" role="img" aria-label={label} className={cn("inline-block size-[0.82em] shrink-0 self-center", className)}>
+      <title>{label}</title>
+      <circle cx="8" cy="8" r="8" fill="currentColor" opacity="0.22" />
+      {part >= 1 ? <circle cx="8" cy="8" r="8" fill="currentColor" /> : part > 0 ? <path d={slice} fill="currentColor" /> : null}
+    </svg>
+  );
+}

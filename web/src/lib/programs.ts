@@ -7,6 +7,7 @@ export type ProgramKind = "code" | "design" | "behavioral";
 export type ProgramItem = { kind: ProgramKind; ref: string };
 export type ProgramDetailItem = ProgramItem & {
   title: string; num: number | null; difficulty: string | null; status: "todo" | "attempted" | "done"; rating: string | null;
+  progress?: { cleared: number; total: number };  // code items only
   /** Planned day, ISO date, or null when unscheduled. */
   day: string | null;
 };

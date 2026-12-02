@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
 from .. import config, db, jobs, llm_status
-from . import compare, handlers, judge, lsp, runner
+from . import compare, generate, handlers, judge, lsp, runner
 
 router = APIRouter(prefix="/api/code")
 _run_slots = asyncio.Semaphore(2)  # each run starts a JVM; keep a burst of clicks from starting dozens
@@ -90,7 +90,11 @@ def roadmap_rows(include_hidden: bool = False) -> list[dict]:
         # the last time the learner touched it: typing, running, hints or finishing (not merely when the tests finished building)
         touched = [max(x for x in (a["started_at"], a["updated_at"], a["finished_at"], (last_run.get(a["id"]) or {}).get("created_at")) if x) for a in mine]
         lr = last_run.get(last["id"]) if last else None
+        total = len(levels) if levels else generate.LEVELS  # a generated problem always has this many
+        cleared = max((a["level"] - 1 for a in mine), default=0)
+        progress = {"cleared": total if best else min(cleared, total), "total": total}
         out.append({
+            "progress": progress,
             "id": p["id"], "slug": p["slug"], "num": p["num"], "title": p["title"], "phase": p["phase"], "track": p["track"],
             "difficulty": p["difficulty"], "premium": bool(p["premium"]), "tags": json.loads(p["tags_json"]), "note": p["note"],
             "is_build": bool(p["is_build"]), "source": p["source"], "is_custom": p["source"] == "user", "hidden": bool(p["hidden"]), "levels": len(levels) if levels else None,
@@ -352,7 +356,7 @@ def attempt_payload(a: dict) -> dict:
         sp = db.one("SELECT secrets_json FROM problem_specs WHERE id=?", (a["spec_id"],))
         canned = json.loads(sp["secrets_json"]).get("hints", [])[:min(a["hints_used"], 3)]
     return {**{k: a[k] for k in ("id", "problem_id", "spec_id", "code", "level", "status", "hints_used", "solution_viewed", "explanation", "started_at", "finished_at", "active_sec")},
-            "problem": p, "rating": _rating(a), "canned_hints": canned, "coach_hints": hints, "reviews": reviews,
+            "problem": p, "rating": _rating(a), "paused": a["id"] in _paused, "canned_hints": canned, "coach_hints": hints, "reviews": reviews,
             "last_run": _latest_run(a["id"]), "last_submit": _latest_run(a["id"], "submit")}
 
 
@@ -398,9 +402,40 @@ def _check_code(code: str) -> None:
         raise HTTPException(413, "That file is too large.")
 
 
+# Attempts whose code the app must not write, so it can be edited directly in the database without being overwritten.
+# Kept in memory: restarting the app resumes saving.
+_paused: set[int] = set()
+
+
+def _check_writable(aid: int) -> None:
+    if aid in _paused:
+        raise HTTPException(409, "Saving is paused for this attempt. Press Refresh and resume.")
+
+
+class PauseBody(BaseModel):
+    paused: bool
+    code: str | None = None  # the editor's latest text, saved before pausing
+    explanation: str | None = None
+
+
+@router.post("/attempts/{aid}/pause")
+async def pause_saving(aid: int, body: PauseBody):
+    _attempt(aid)
+    if not body.paused:
+        _paused.discard(aid)
+        return {"paused": False}
+    if body.code is not None and aid not in _paused:
+        _check_code(body.code)
+        db.execute("UPDATE attempts SET code=?, explanation=COALESCE(?, explanation), updated_at=? WHERE id=?",
+                   (body.code, body.explanation, time.time(), aid))
+    _paused.add(aid)
+    return {"paused": True}
+
+
 @router.put("/attempts/{aid}/code")
 async def save_code(aid: int, body: CodeBody):
     a = _attempt(aid)
+    _check_writable(aid)
     _check_code(body.code)
     active = max(a["active_sec"], min(body.active_sec, a["active_sec"] + 3600)) if body.active_sec is not None else a["active_sec"]
     db.execute("UPDATE attempts SET code=?, active_sec=?, explanation=COALESCE(?, explanation), updated_at=? WHERE id=?",
@@ -417,6 +452,7 @@ class RunBody(BaseModel):
 @router.post("/attempts/{aid}/run")
 async def run_attempt(aid: int, body: RunBody):
     a = _attempt(aid)
+    _check_writable(aid)
     if body.kind not in ("run", "submit"):
         raise HTTPException(400, "kind must be run or submit")
     _check_code(body.code)
@@ -473,6 +509,7 @@ async def rerun_cases(aid: int, body: RerunBody):
     """Judge only the picked cases. A hidden case can be picked once this attempt has failed it, so this cannot be used to read the
     others. Practice aid: it is not recorded as a run, unlocks nothing and does not change the rating."""
     a = _attempt(aid)
+    _check_writable(aid)
     _check_code(body.code)
     db.execute("UPDATE attempts SET code=?, updated_at=? WHERE id=?", (body.code, time.time(), aid))
     a = _spec_for(a)
@@ -503,6 +540,7 @@ async def trace_attempt(aid: int, body: TraceBody):
     """Record-and-replay debugger: run one visible case (an example or edge case at the current level) line by line and return
     every step with its call stack and variables. Practice aid: it does not count as a run and does not change the rating."""
     a = _attempt(aid)
+    _check_writable(aid)
     _check_code(body.code)
     db.execute("UPDATE attempts SET code=?, updated_at=? WHERE id=?", (body.code, time.time(), aid))
     a = _spec_for(a)
@@ -557,6 +595,7 @@ class CoachBody(llm_status.ModelBody):
 async def ask_coach(aid: int, body: CoachBody, model: llm_status.RequestedModel):
     """A hint written for this code and the latest failing case. Also counts as a hint used."""
     a = _spec_for(_attempt(aid))  # the coach reads the answer key, which exists once the tests do
+    _check_writable(aid)
     if body.code is not None:
         _check_code(body.code)
         db.execute("UPDATE attempts SET code=? WHERE id=?", (body.code, aid))
@@ -613,6 +652,7 @@ def _review_row(r: dict) -> dict:
 @router.post("/attempts/{aid}/review")
 async def request_review(aid: int, body: ReviewBody, model: llm_status.RequestedModel):
     a = _attempt(aid)
+    _check_writable(aid)
     code = body.code if body.code is not None else a["code"]
     _check_code(code)
     a = _spec_for(a)  # the reviewer reads the problem's tests and reference; wait for them like Run does

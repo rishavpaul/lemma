@@ -99,7 +99,7 @@ def _items(pid: int, sources: dict[str, dict[str, dict]]) -> list[dict]:
         status = "unavailable" if src.get("hidden") else src["status"]  # hidden since it was added; the item stays in the program
         if it["kind"] == "code":
             out.append({"kind": "code", "ref": it["ref"], "title": src["title"], "num": src["num"], "difficulty": src["difficulty"],
-                        "status": status, "rating": src["rating"], "day": it["day"]})
+                        "status": status, "rating": src["rating"], "day": it["day"], "progress": src["progress"]})
         else:
             out.append({"kind": it["kind"], "ref": it["ref"], "title": src["title"], "num": None, "difficulty": None,
                         "status": status, "rating": None, "day": it["day"]})

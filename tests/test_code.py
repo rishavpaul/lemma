@@ -12,7 +12,7 @@ os.environ["LEMMA_HOME"] = tempfile.mkdtemp()
 os.environ["LEMMA_TTS"] = "0"
 
 from app import config, db, grader, main  # noqa: E402
-from app.code import compare, generate, handlers, judge, runner  # noqa: E402
+from app.code import compare, generate, handlers, judge, routes, runner  # noqa: E402
 from tests.support import TestClient
 
 HAVE_JAVA = runner.find_java()["ok"]
@@ -236,6 +236,36 @@ class Background(unittest.TestCase):
                 self.assertIn("still being built", r.json()["detail"])
             self.assertEqual(c.get(f"/api/code/attempts/{aid}").json()["code"], code)  # the failed run kept the code
         db.execute("DELETE FROM problems WHERE id=?", (pid,))
+
+
+class Pause(unittest.TestCase):
+    def test_paused_attempt_is_not_overwritten(self):
+        with TestClient(main.app) as c:
+            pid = db.one("SELECT id FROM problems ORDER BY id LIMIT 1")["id"]
+            aid = db.execute("INSERT INTO attempts(problem_id,code,level,started_at) VALUES(?,?,1,?)", (pid, "old", time.time()))
+            url = f"/api/code/attempts/{aid}"
+            self.assertEqual(c.post(f"{url}/pause", json={"paused": True, "code": "mine"}).status_code, 200)
+            self.assertTrue(c.get(url).json()["paused"])
+            db.execute("UPDATE attempts SET code='from the database' WHERE id=?", (aid,))
+            self.assertEqual(c.put(f"{url}/code", json={"code": "stale"}).status_code, 409)
+            self.assertEqual(c.post(f"{url}/run", json={"code": "stale", "kind": "run"}).status_code, 409)
+            self.assertEqual(c.get(url).json()["code"], "from the database")
+            c.post(f"{url}/pause", json={"paused": False})
+            self.assertEqual(c.put(f"{url}/code", json={"code": "new"}).status_code, 200)
+            c.delete(url)
+
+
+class Progress(unittest.TestCase):
+    def test_levels_solved_are_reported(self):
+        with TestClient(main.app) as c:
+            p = db.one("SELECT id,slug FROM problems WHERE hidden=0 ORDER BY ord DESC LIMIT 1")
+            row = lambda: next(r for r in routes.roadmap_rows() if r["id"] == p["id"])["progress"]
+            total = row()["total"]
+            aid = db.execute("INSERT INTO attempts(problem_id,code,level,started_at) VALUES(?,?,3,?)", (p["id"], "", time.time()))
+            self.assertEqual(row(), {"cleared": 2, "total": total})
+            db.execute("UPDATE attempts SET status='solved' WHERE id=?", (aid,))
+            self.assertEqual(row(), {"cleared": total, "total": total})
+            c.delete(f"/api/code/attempts/{aid}")
 
 
 class Caps(unittest.TestCase):

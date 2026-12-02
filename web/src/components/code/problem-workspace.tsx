@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, ChevronRight, Lightbulb, Loader2, MessageSquare, Play, RotateCcw, Send, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronRight, Lightbulb, Loader2, MessageSquare, Pause, Play, RefreshCw, RotateCcw, Send, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Markdown } from "@/components/markdown";
@@ -191,25 +191,57 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
     wasReady.current = testsReady;
   }, [testsReady]);
 
+  // Pause: the app stops writing this attempt, so it can be edited in the database. Refresh loads that and resumes.
+  const [paused, setPaused] = useState(a.paused);
+  const [switching, setSwitching] = useState(false);
+  const pausedRef = useRef(paused);
+
   // Autosave
   const dirty = useRef(false);
   const latest = useRef({ code, explanation });
   useEffect(() => { latest.current = { code, explanation }; }, [code, explanation]);
   useEffect(() => {
-    if (!dirty.current) return;
+    if (!dirty.current || paused) return;
     const t = setTimeout(() => { api(`/api/code/attempts/${a.id}/code`, { method: "PUT", body: { code, explanation } }).catch(() => {}); dirty.current = false; }, 1200);
     return () => clearTimeout(t);
-  }, [code, explanation, a.id]);
+  }, [code, explanation, paused, a.id]);
   useEffect(() => {
-    const id = setInterval(() => { api(`/api/code/attempts/${a.id}/code`, { method: "PUT", body: { code: latest.current.code, explanation: latest.current.explanation } }).catch(() => {}); }, 30000);
+    const id = setInterval(() => { if (pausedRef.current) return; api(`/api/code/attempts/${a.id}/code`, { method: "PUT", body: { code: latest.current.code, explanation: latest.current.explanation } }).catch(() => {}); }, 30000);
     return () => clearInterval(id);
   }, [a.id]);
+
+  async function pauseSaving() {
+    setSwitching(true);
+    pausedRef.current = true;
+    try {
+      await api(`/api/code/attempts/${a.id}/pause`, { method: "POST", body: { paused: true, ...latest.current } });
+      dirty.current = false;
+      setPaused(true);
+    } catch (e) { pausedRef.current = false; toast.error("Could not pause", { description: (e as Error).message }); }
+    setSwitching(false);
+  }
+  async function refreshAndResume() {
+    setSwitching(true);
+    try {
+      const fresh = await api<CodeAttempt>(`/api/code/attempts/${a.id}`);
+      latest.current = { code: fresh.code, explanation: fresh.explanation };
+      dirty.current = false;
+      setCode(fresh.code);
+      setExplanation(fresh.explanation);
+      await api(`/api/code/attempts/${a.id}/pause`, { method: "POST", body: { paused: false } });
+      pausedRef.current = false;
+      setPaused(false);
+      reload();
+      toast.success("Loaded the saved version. Saving is on again.");
+    } catch (e) { toast.error("Could not refresh", { description: (e as Error).message }); }
+    setSwitching(false);
+  }
 
   const readyRef = useRef(testsReady);
   useEffect(() => { readyRef.current = testsReady; }, [testsReady]);
   const doRun = useCallback(async (kind: "run" | "submit") => {
     if (!readyRef.current) { toast.info("The tests are still being built", { description: "Keep coding. Run unlocks as soon as they are ready." }); return; }
-    if (judging.current) return;
+    if (judging.current || pausedRef.current) return;
     judging.current = true;
     setRunning(kind); setRight("results");
     try {
@@ -318,11 +350,15 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
                 <MessageSquare />{showReview ? "Hide review" : `Show review (${reviewComments.length})`}
               </Button>
             )}
-            <Button size="sm" variant="ghost" title="Replace your code with the starter file" onClick={() => { if (code === pub.starter_code || window.confirm("Replace your code with the starter file?")) { setCode(pub.starter_code); dirty.current = true; } }}><RotateCcw />Reset</Button>
-            <Button size="sm" variant="outline" disabled={!!running || rerunning || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onRun}>{running === "run" ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
-            <Button size="sm" variant="code" disabled={!!running || rerunning || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onSubmit}>{running === "submit" ? <Loader2 className="animate-spin" /> : <Send />}Submit</Button>
+            {paused ? (
+              <Button size="sm" variant="code" disabled={switching} title="Load the code and question from the database, then start saving again" onClick={() => void refreshAndResume()}><RefreshCw />Refresh and resume</Button>
+            ) : (
+              <Button size="sm" variant="ghost" disabled={switching || !!running || rerunning} title="Stop saving, so this attempt can be edited in the database" onClick={() => void pauseSaving()}><Pause />Pause saving</Button>
+            )}
+            <Button size="sm" variant="ghost" disabled={paused} title="Replace your code with the starter file" onClick={() => { if (code === pub.starter_code || window.confirm("Replace your code with the starter file?")) { setCode(pub.starter_code); dirty.current = true; } }}><RotateCcw />Reset</Button>
           </div>
         </div>
+        {paused && <p className="mb-2 rounded-[3px] bg-code/10 px-3 py-2 text-sm">Saving is paused and the editor is read-only. Press Refresh and resume to load the saved version.</p>}
         {!testsReady && (
           <div className={cn("mb-2 rounded-[3px] px-3 py-3 text-sm", d.problem.spec === "failed" ? "bg-coral/10 text-coral" : "bg-code/10")}>
             {d.problem.spec === "generating" ? (
@@ -340,10 +376,15 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
             )}
           </div>
         )}
-        <JavaEditor value={code} onChange={onCodeChange} onRun={onRun} onSubmit={onSubmit} attemptId={a.id} height={EDITOR_HEIGHT}
+        <JavaEditor readOnly={paused} value={code} onChange={onCodeChange} onRun={onRun} onSubmit={onSubmit} attemptId={a.id} height={EDITOR_HEIGHT}
           breakpoints={breakpoints} onToggleBreakpoint={toggleBreakpoint} execLine={right === "debug" ? execLine : null}
           review={inlineReview} reveal={reveal}
           onReviewApplied={(title, undo) => toast.success(undo ? `Undid “${title}”` : `Applied “${title}”`, testsReady && !undo ? { action: { label: "Run", onClick: onRun } } : undefined)} />
+
+        <div className="mt-2 flex justify-end gap-2">
+          <Button size="sm" variant="outline" disabled={paused || !!running || rerunning || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onRun}>{running === "run" ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
+          <Button size="sm" variant="code" disabled={paused || !!running || rerunning || !testsReady} title={testsReady ? undefined : "Unlocks when the tests are built"} onClick={onSubmit}>{running === "submit" ? <Loader2 className="animate-spin" /> : <Send />}Submit</Button>
+        </div>
 
         {solved && (
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[3px] bg-mint/12 p-3">

@@ -59,7 +59,7 @@ export function Today({ programs, reload, onOpen }: { programs: Program[]; reloa
 function Row({ it, extra }: { it: ProgramDetailItem; extra?: React.ReactNode }) {
   return (
     <li className="flex items-baseline gap-3 rounded-[3px] px-2 py-2 hover:bg-muted">
-      <Mark s={it.status} kind={it.kind} />
+      <Mark s={it.status} kind={it.kind} progress={it.progress} />
       <span className="num w-10 shrink-0 text-[13px] text-muted-foreground">{kindWord(it)}</span>
       <ItemTitle it={it} />
       {extra}

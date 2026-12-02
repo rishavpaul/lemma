@@ -217,11 +217,12 @@ export interface DiagramReview {
 // ---- coding vertical ----
 export type SpecState = "none" | "generating" | "ready" | "partial" | "failed";
 export type Rating = "clean" | "hints" | "solution";
+export interface LevelProgress { cleared: number; total: number }
 export interface CodeProblem {
   id: number; slug: string; num: number | null; title: string; phase: number; track: "core" | "practical"; difficulty: string; premium: boolean;
   tags: string[]; note: string; is_build: boolean; levels: number | null; spec: SpecState; spec_error: string | null;
   status: "todo" | "attempted" | "done"; rating: Rating | null; attempts: number; solved_at: number | null; level_cleared: number | null;
-  needs_review: boolean; last_attempt_id: number | null; last_attempt_status: "in_progress" | "solved" | null; last_worked: number | null;
+  progress: LevelProgress; needs_review: boolean; last_attempt_id: number | null; last_attempt_status: "in_progress" | "solved" | null; last_worked: number | null;
   last_run: { passed: number; total: number; status: string; kind: string } | null;
   is_custom?: number | boolean; source?: string;
 }
@@ -286,7 +287,7 @@ export interface CoachHint { id: number; question: string | null; status: string
 export interface CodeAttempt {
   id: number; problem_id: number; spec_id: number; code: string; level: number; status: "in_progress" | "solved"; hints_used: number; solution_viewed: number;
   explanation: string; started_at: number; finished_at: number | null; active_sec: number; problem: { slug: string; title: string }; rating: Rating;
-  canned_hints: string[]; coach_hints: CoachHint[]; reviews: CodeReview[]; last_run: CodeRun | null; last_submit: CodeRun | null;
+  canned_hints: string[]; coach_hints: CoachHint[]; reviews: CodeReview[]; last_run: CodeRun | null; last_submit: CodeRun | null; paused: boolean;
 }
 export interface CodeSolution { reference_solution: string; approach_md: string; time_complexity: string; space_complexity: string; pitfalls: string[]; follow_ups: string[] }
 export interface CodeStatus { java_ok: boolean; java_version: string | null; java_error: string | null }

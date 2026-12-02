@@ -6,7 +6,7 @@ import { ChevronRight, Loader2, Plus, Search, Sparkles, Wand2, X } from "lucide-
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Page, PageHeader, Section, Tomb } from "@/components/shell/page-header";
+import { LevelPie, Page, PageHeader, Section } from "@/components/shell/page-header";
 import { Mine } from "@/components/custom/mine";
 import { CustomProblemDialog, MyProblemActions, isMine } from "@/components/code/custom-problem-form";
 import { Pill, ScoreChip } from "@/components/score-chip";
@@ -36,11 +36,10 @@ function Figure({ value, of, label, tone }: { value: React.ReactNode; of?: React
   );
 }
 
-/** The problem's mark: filled when solved (green if clean, ochre with help), hollow while open, a tone step before. */
+/** The problem's mark: a pie of the levels solved. Green when solved clean, ochre with help, blue while open, grey before. */
 function StatusIcon({ p }: { p: CodeProblem }) {
-  if (p.status === "done") return <Tomb className={cn("text-[1.05rem]", p.rating === "clean" ? "text-mint" : "text-signal")} label={`Solved, ${p.rating}`} />;
-  if (p.status === "attempted") return <Tomb done={false} className="text-[1.05rem] text-code" label="In progress" />;
-  return <span role="img" aria-label="Not started" className="inline-block size-[0.62em] bg-muted text-[1.05rem]" />;
+  const tone = p.status === "done" ? (p.rating === "clean" ? "text-mint" : "text-signal") : p.status === "attempted" ? "text-code" : "text-muted-foreground";
+  return <LevelPie {...p.progress} className={cn("text-[1.05rem]", tone)} />;
 }
 
 function SpecPill({ p }: { p: CodeProblem }) {

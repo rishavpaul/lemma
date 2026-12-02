@@ -130,7 +130,7 @@ export function ProgramDetail({ p, reload, onBack, onDeleted }: { p: Program; re
               <ul>
                 {g.items.map((it) => (
                   <li key={`${it.kind}:${it.ref}`} className="flex items-baseline gap-3 rounded-[3px] px-2 py-2 hover:bg-muted">
-                    <Mark s={it.status} kind={it.kind} />
+                    <Mark s={it.status} kind={it.kind} progress={it.progress} />
                     <span className="num w-10 shrink-0 text-[13px] text-muted-foreground">{kindWord(it)}</span>
                     <ItemTitle it={it} />
                     {it.difficulty && <span className={cn("text-[13px] font-medium", DIFF[it.difficulty])}>{it.difficulty}</span>}
