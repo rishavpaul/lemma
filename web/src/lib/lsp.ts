@@ -32,7 +32,6 @@ export async function connectLsp(attemptId: number, onStatus: (s: LspStatus, rea
     subscribe: (h) => { handlers.add(h); },
     unsubscribe: (h) => { handlers.delete(h); },
   };
-  // The import edit of a picked completion is added to the server's response in `withImportEdits` above.
   const client = new LSPClient({ rootUri: info.rootUri, extensions: languageServerExtensions(), timeout: 10000 }).connect(transport);
   client.initializing.then(() => onStatus("ready"), () => onStatus("unavailable", "The language server did not start."));
   return { extension: client.plugin(info.fileUri, "java"), close: () => { ws.onclose = null; client.disconnect(); ws.close(); } };
