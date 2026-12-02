@@ -4,6 +4,7 @@ import { ChevronRight, Loader2, RotateCw } from "lucide-react";
 import { Tomb } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/score-chip";
+import { caseOperations } from "@/lib/case-operations";
 import { cn } from "@/lib/utils";
 import type { CaseVerdict, CodeRerun, CodeRun, Verdict } from "@/lib/types";
 
@@ -12,14 +13,59 @@ const KIND: Record<string, string> = { example: "Example", edge: "Edge case", ra
 function Block({ label, text }: { label: string; text: string }) {
   return (
     <div className="min-w-0">
-      <div className="mb-0.5 text-[12px] font-medium text-muted-foreground">{label}</div>
-      <pre className="font-mono max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-[2px] bg-muted px-2 py-1.5 text-xs">{text}</pre>
+      <div className="mb-1 text-[13px] font-medium text-muted-foreground">{label}</div>
+      <pre className="font-mono max-h-40 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[2px] bg-muted px-2 py-1.5 text-[13px]">{text}</pre>
     </div>
   );
 }
 
+function CaseValues({ c, design }: { c: CaseVerdict; design: boolean }) {
+  const operations = design ? caseOperations(c) : null;
+  if (operations) {
+    return (
+      <div className="max-h-96 overflow-auto rounded-[2px] bg-muted" role="region" aria-label="Operation results" tabIndex={0}>
+        <table className="w-full table-fixed text-left text-[13px] [overflow-wrap:anywhere]">
+          <thead className="sticky top-0 bg-muted text-muted-foreground">
+            <tr>
+              <th scope="col" className="w-[44%] px-2 py-2 font-medium sm:px-3">Operation</th>
+              <th scope="col" className="px-2 py-2 font-medium sm:px-3">Expected</th>
+              <th scope="col" className="px-2 py-2 font-medium sm:px-3">Your output</th>
+            </tr>
+          </thead>
+          <tbody>
+            {operations.map(({ call, expected, actual }, i) => {
+              const differs = !c.passed && c.message === "Wrong answer" && expected !== actual;
+              return (
+                <tr key={i} className={cn("align-top", differs && "bg-coral/10")}>
+                  <th scope="row" className="px-2 py-1.5 font-normal sm:px-3"><code>{call}</code></th>
+                  <td className="px-2 py-1.5 sm:px-3"><code>{expected}</code></td>
+                  <td className={cn("px-2 py-1.5 sm:px-3", differs && "text-coral")}>
+                    <code>{actual}</code>
+                    {differs && <span className="block font-medium">Differs</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <>
+      {c.input !== undefined && <Block label="Input" text={c.input} />}
+      {(c.expected !== undefined || c.actual !== undefined) && (
+        <div className={cn("grid gap-3", c.expected !== undefined && c.actual !== undefined && "grid-cols-2")}>
+          {c.expected !== undefined && <Block label="Expected" text={c.expected} />}
+          {c.actual !== undefined && <Block label={c.passed ? "Output" : "Your output"} text={c.actual} />}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** `picked` is set on the rows that can be rerun (undefined hides the box); `again` marks a verdict that came from a rerun. */
-function CaseRow({ c, defaultOpen, picked, onPick, again }: { c: CaseVerdict; defaultOpen: boolean; picked?: boolean; onPick?: (on: boolean) => void; again?: boolean }) {
+function CaseRow({ c, design, defaultOpen, picked, onPick, again }: { c: CaseVerdict; design: boolean; defaultOpen: boolean; picked?: boolean; onPick?: (on: boolean) => void; again?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const detail = c.input !== undefined || c.stdout || c.trace || c.message;
   return (
@@ -42,14 +88,12 @@ function CaseRow({ c, defaultOpen, picked, onPick, again }: { c: CaseVerdict; de
       </button>
       </div>
       {open && (
-        <div className="grid gap-3 px-5 pb-4 pl-11 sm:grid-cols-2">
-          {!c.passed && <p className="text-sm font-medium text-coral sm:col-span-2">{c.message}</p>}
-          {c.input !== undefined && <Block label="Input" text={c.input} />}
-          {c.expected !== undefined && <Block label="Expected" text={c.expected} />}
-          {c.actual !== undefined && <Block label={c.passed ? "Output" : "Your output"} text={c.actual} />}
-          {c.trace && <div className="sm:col-span-2"><Block label="Where it failed" text={c.trace} /></div>}
-          {c.stdout && <div className="sm:col-span-2"><Block label="Printed by your code" text={c.stdout} /></div>}
-          {!c.passed && c.input === undefined && <p className="text-xs text-muted-foreground sm:col-span-2">Hidden case: only the first few failures are shown in full.</p>}
+        <div className="grid min-w-0 gap-3 px-3 pb-4 sm:px-5 sm:pl-11">
+          {!c.passed && <p className="text-sm font-medium text-coral">{c.message}</p>}
+          <CaseValues c={c} design={design} />
+          {c.trace && <Block label="Where it failed" text={c.trace} />}
+          {c.stdout && <Block label="Printed by your code" text={c.stdout} />}
+          {!c.passed && c.input === undefined && <p className="text-[13px] text-muted-foreground">Hidden case: only the first few failures are shown in full.</p>}
         </div>
       )}
     </li>
@@ -88,9 +132,9 @@ function LevelSummary({ cases }: { cases: CaseVerdict[] }) {
 }
 
 /** Reruns the ticked failed cases, or all of them when none is ticked. The run's own score above it does not change. */
-export function ResultsPanel({ run, running, rerun, rerunning, onRerun }: {
+export function ResultsPanel({ run, design, running, rerun, rerunning, onRerun }: {
   run: Pick<CodeRun, "kind" | "verdict" | "duration_ms"> | null; running: "run" | "submit" | null;
-  rerun: CodeRerun | null; rerunning: boolean; onRerun: (ids: string[]) => void;
+  design: boolean; rerun: CodeRerun | null; rerunning: boolean; onRerun: (ids: string[]) => void;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   if (running) return <div className="flex items-center gap-2 p-5 text-[15px] text-muted-foreground"><Loader2 className="size-4 animate-spin" />{running === "submit" ? "Running every test, including the stress cases..." : "Running the examples and edge cases..."}</div>;
@@ -124,7 +168,7 @@ export function ResultsPanel({ run, running, rerun, rerunning, onRerun }: {
       )}
       {rerun?.verdict.status === "compile_error" && <div className="px-4 pb-3"><CompileErrors v={rerun.verdict} /></div>}
       <ul>{ordered.map((c, i) => (
-        <CaseRow key={c.id} c={rerun?.cases[c.id] ?? c} again={!!rerun?.cases[c.id]} defaultOpen={!c.passed && i === 0}
+        <CaseRow key={c.id} c={rerun?.cases[c.id] ?? c} design={design} again={!!rerun?.cases[c.id]} defaultOpen={!c.passed && i === 0}
           picked={c.passed ? undefined : picked.includes(c.id)} onPick={(on) => setPicked((cur) => (on ? [...cur, c.id] : cur.filter((x) => x !== c.id)))} />
       ))}</ul>
     </div>

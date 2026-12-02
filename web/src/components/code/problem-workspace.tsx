@@ -363,7 +363,7 @@ function Workspace({ d, a, reload, onRestart }: { d: CodeProblemDetail; a: CodeA
             { id: "hints", label: <span className="inline-flex items-center gap-1.5">Hints{a.hints_used > 0 && <span className="num text-xs text-signal">{a.hints_used}</span>}</span> },
             { id: "solution", label: "Solution" },
           ]} /></div>
-          {right === "results" && <ResultsPanel key={run?.id ?? 0} run={run} running={running} rerun={rerun} rerunning={rerunning} onRerun={doRerun} />}
+          {right === "results" && <ResultsPanel key={run?.id ?? 0} run={run} design={pub.kind === "design"} running={running} rerun={rerun} rerunning={rerunning} onRerun={doRerun} />}
           {right === "debug" && (spec
             ? <DebugPanel attemptId={a.id} code={code} cases={spec.cases.filter((c) => c.level <= a.level)} breakpoints={breakpoints} onExecLine={setExecLine} />
             : <WaitingForTests what="The debugger" />)}
