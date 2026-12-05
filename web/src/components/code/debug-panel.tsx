@@ -193,7 +193,8 @@ export function DebugPanel({ attemptId, code, cases, breakpoints, onExecLine }: 
             {step.kind === "exception" && <span className="ml-1 text-coral">throws {String(step.value)}</span>}
           </p>
 
-          <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+          {/* A fixed height: if this grew and shrank with each step, the page would shift under the slider. */}
+          <div className="mt-3 grid h-80 content-start gap-4 overflow-y-auto md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
             <div>
               <h4 className="mb-1 text-[13px] font-semibold">Call stack</h4>
               <ol>
@@ -212,7 +213,7 @@ export function DebugPanel({ attemptId, code, cases, breakpoints, onExecLine }: 
               <h4 className="mb-1 text-[13px] font-semibold">Variables</h4>
               {frame && frame.vars.length > 0 ? (
                 <ul className="font-mono text-[12.5px] leading-relaxed">
-                  {frame.vars.map(([n, v]) => <Value key={`${i}:${frameIx}:${n}`} label={n} v={v} heap={step.heap} names={names} path={[]} changed={changed(n, v)} />)}
+                  {frame.vars.map(([n, v]) => <Value key={`${step.frames.length - frameIx}:${frame.method}:${n}`} label={n} v={v} heap={step.heap} names={names} path={[]} changed={changed(n, v)} />)}
                 </ul>
               ) : <p className="text-muted-foreground">No variables in scope.</p>}
             </div>

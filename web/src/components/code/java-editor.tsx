@@ -118,6 +118,18 @@ const debugTheme = EditorView.theme({
   ".cm-exec-line": { backgroundColor: "color-mix(in oklch, var(--signal) 20%, transparent) !important" },
 });
 
+/** Brings a position into view by scrolling the editor only. `EditorView.scrollIntoView` also scrolls the page around it, which
+ *  would pull the debugger's controls off screen on every step. */
+function centerInEditor(view: EditorView, pos: number) {
+  view.requestMeasure({
+    key: "center-exec-line",
+    read: () => ({ line: view.lineBlockAt(pos), top: view.scrollDOM.scrollTop, height: view.scrollDOM.clientHeight }),
+    write: ({ line, top, height }) => {
+      if (line.top < top || line.bottom > top + height) view.scrollDOM.scrollTop = line.top - (height - line.height) / 2;
+    },
+  });
+}
+
 export function JavaEditor({ value, onChange, onRun, onSubmit, readOnly, height = "100%", className, attemptId, breakpoints, onToggleBreakpoint, execLine, review, reveal, onReviewApplied }: {
   value: string; onChange?: (v: string) => void; onRun?: () => void; onSubmit?: () => void; readOnly?: boolean; height?: string; className?: string; attemptId?: number;
   /** Breakpoint line numbers (1-based). Passing `onToggleBreakpoint` shows the breakpoint gutter. */
@@ -145,7 +157,8 @@ export function JavaEditor({ value, onChange, onRun, onSubmit, readOnly, height 
     const view = viewRef.current;
     if (!view) return;
     const from = execLine == null ? null : lineStart(view.state.doc, execLine);
-    view.dispatch({ effects: [setExecLine.of(execLine ?? null), ...(from == null ? [] : [EditorView.scrollIntoView(from, { y: "center" })])] });
+    view.dispatch({ effects: setExecLine.of(execLine ?? null) });
+    if (from != null) centerInEditor(view, from);
   }, [execLine]);
   const [lsp, setLsp] = useState<LspConnection | null>(null);
   const [status, setStatus] = useState<{ s: LspStatus; reason?: string }>({ s: "off" });
