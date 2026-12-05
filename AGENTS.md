@@ -63,9 +63,12 @@ Next.js UI (web/) ──/api──► FastAPI (app/main.py) ──► SQLite (~/
   must agree on every example, edge case and random input (or both satisfy `checker_py` when many answers are valid). Disagreements go
   back to the model (up to 3 rounds); what still disagrees is dropped and the spec is marked `partial`. Stress-case time limits are
   scaled from the reference's measured time (`time_limit`).
-- Levels: every problem is ONE class with exactly 4 levels (level 1 the original problem, 2-3 follow-ups, 4 the staff follow-up), from the
+- Levels: every generated problem is ONE class with exactly 4 levels (level 1 the original problem, 2-3 follow-ups, 4 the staff follow-up), from the
   roadmap's `levels` where given, otherwise designed by the generator (`generate.LEVELS`). Levels are groups of test cases: Run and Submit test
   levels 1..`attempts.level`; a passing Submit unlocks the next level (`routes.run_attempt`), and passing level 4 solves the problem.
+- Single level: a brief whose `levels` has at most one entry (hand-written into `problem_briefs`) stays that way through counts and
+  rebuilds (`generate.single_level`). Its `support_code` is kept too; nest helper classes inside `class Support`, because the editor's
+  language server cannot resolve other top-level classes in `Support.java`.
 - `java/Harness.java` is one generic, reflection-driven harness (function problems and class/operation-list "design" problems, with
   `ListNode`/`TreeNode`). It reads a JSON cases file and prints `@@R@@{...}` lines; Python does all comparing. Change it and the
   compiled copy is rebuilt automatically (cached by source hash under `~/Lemma/code/harness/`).

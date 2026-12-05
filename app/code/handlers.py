@@ -83,6 +83,8 @@ async def handle_code_spec(job: dict) -> None:
         spec["inplace_param"] = int(spec["inplace_param"])
         # what the candidate is already working against is authoritative
         spec.update(starter_code=brief["starter_code"], levels=brief["levels"], constraints=brief["constraints"])
+        if brief.get("support_code"):  # a hand-written brief may bring helper classes its starter depends on
+            spec["support_code"] = brief["support_code"]
         cases, report, issues = await generate.build_cases(spec)
         history.append({"round": round_no, "kept": len(cases), "issues": len(issues)})
         log.info("code_spec %s round %d: %d cases kept, %d issues", problem["slug"], round_no, len(cases), len(issues))

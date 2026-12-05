@@ -623,6 +623,42 @@ class Stages(unittest.TestCase):
         self.assertIn("design all 4", generate._entry(plain, {"name": "n", "why": "w"}, {}))
 
 
+class SingleLevel(unittest.TestCase):
+    def test_a_condensed_brief_stays_one_level_in_counts_and_rebuilds(self):
+        with TestClient(main.app) as c:
+            p = db.one("SELECT * FROM problems WHERE slug='design-task-manager'")
+            one = staged_spec(levels=[], examples=staged_spec()["examples"][:1])
+            brief = {k: one[k] for k in ("kind", "class_name", "method", "inplace_param", "statement_md", "constraints", "starter_code", "levels")}
+            db.execute("INSERT OR REPLACE INTO problem_briefs(problem_id,brief_json,model,created_at) VALUES(?,?,?,?)",
+                       (p["id"], json.dumps(brief), "test", time.time()))
+            try:
+                db.sync_problems()  # restores the roadmap's level list; the count must not follow it
+                got = c.get("/api/code/problems/design-task-manager").json()
+                self.assertEqual(got["problem"]["progress"]["total"], 1)
+                self.assertIsNone(got["problem"]["levels"])
+                self.assertIsNone(got["levels_text"])
+                schema = generate.load_schema()
+                self.assertIsNone(generate.validate_spec(one, schema, p, brief))
+                self.assertIn("levels must have exactly 0", generate.validate_spec(staged_spec(), schema, p, brief))
+                self.assertIn("must be level 1", generate.validate_spec(dict(one, examples=staged_spec()["examples"]), schema, p, brief))
+                payload = generate.request_payload(p, {"name": "n", "why": "w"}, {}, brief)
+                self.assertIn("single level", payload)
+                self.assertNotIn("exactly 4", payload)
+                self.assertNotIn("execTopForUser", payload)  # the roadmap's follow-ups are not offered to the model
+            finally:
+                db.execute("DELETE FROM problem_briefs WHERE problem_id=?", (p["id"],))
+
+
+class BriefSupportCode(unittest.TestCase):
+    def test_a_briefs_helper_classes_reach_the_rebuild_prompt_and_the_starter_compile(self):
+        starter = "public class Box extends Support.Base {\n}\n"
+        brief = dict(kind="design", class_name="Box", method="", inplace_param=-1, statement_md="s", constraints=[], levels=[],
+                     starter_code=starter, support_code="class Support {\n    static abstract class Base {}\n}\n")
+        problem = {"title": "Box", "num": None, "difficulty": "Easy", "tags_json": "[]", "premium": 0}
+        self.assertIn("abstract class Base", generate.request_payload(problem, {"name": "n", "why": "w"}, {}, brief))
+        self.assertIsNone(asyncio.run(judge.compile_starter(brief)))
+
+
 class StarterLabels(unittest.TestCase):
     def test_indent_is_normalized_to_four_spaces(self):
         four = "class C {\n\n    /**\n     * Doc.\n     */\n    int get() {\n        return 0;\n    }\n}\n"

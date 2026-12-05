@@ -59,7 +59,10 @@ def case_timeout(case: dict) -> int:
 async def compile_starter(brief: dict) -> str | None:
     """None when the starter file compiles (as the candidate will see it), else the first compiler messages."""
     with runner.Workdir() as wd:
-        comp = await runner.compile_sources({f"{brief['class_name']}.java": brief["starter_code"]}, wd)
+        files = {f"{brief['class_name']}.java": brief["starter_code"]}
+        if (brief.get("support_code") or "").strip():
+            files["Support.java"] = brief["support_code"]
+        comp = await runner.compile_sources(files, wd)
     if comp["ok"]:
         return None
     if comp.get("unavailable"):

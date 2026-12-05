@@ -45,13 +45,18 @@ def split_spec(spec: dict) -> tuple[dict, dict]:
     return ({k: spec[k] for k in PUBLIC_KEYS if k in spec}, {k: spec[k] for k in SECRET_KEYS if k in spec})
 
 
-def _entry(problem: dict, phase: dict, topics: dict) -> str:
+def _entry(problem: dict, phase: dict, topics: dict, single: bool = False) -> str:
     tags = ", ".join(topics.get(t, t) for t in json.loads(problem["tags_json"]))
     lines = [f"<roadmap_entry>\ntitle: {problem['title']}"]
     if problem.get("num"):
         lines.append(f"inspired by: LeetCode #{problem['num']}" + (" (premium)" if problem["premium"] else ""))
-    lines += [f"difficulty: {problem['difficulty']}", f"phase: {phase['name']} - {phase['why']}", f"topics: {tags or 'n/a'}",
-              f"note from the roadmap (the interviewer's intent and the follow-up): {problem['note']}"]
+    lines += [f"difficulty: {problem['difficulty']}", f"phase: {phase['name']} - {phase['why']}", f"topics: {tags or 'n/a'}"]
+    if single:  # the roadmap's note and levels are left out: the fixed brief is the whole scope
+        lines.append("This problem has a single level: the fixed brief states everything it asks, all required at once. "
+                     "This overrides the four-level rule. Leave `levels` as the brief has it, give every example and edge case level 1, "
+                     "and add no follow-ups, methods or rules beyond the brief.\n</roadmap_entry>")
+        return "\n".join(lines)
+    lines.append(f"note from the roadmap (the interviewer's intent and the follow-up): {problem['note']}")
     levels = json.loads(problem["levels_json"]) if problem.get("levels_json") else []
     lines.append(f"Every problem has exactly {LEVELS} levels: one class whose methods grow level by level. "
                  + ("Level 1 is the first stage of this build." if problem["is_build"] else
@@ -69,8 +74,13 @@ def _entry(problem: dict, phase: dict, topics: dict) -> str:
 LEVELS = 4  # every problem: level 1 is the original, 2-3 follow-ups, 4 the staff follow-up; tests are grouped by level
 
 
-def _n_levels(problem: dict) -> int:
-    return LEVELS
+def single_level(brief: dict | None) -> bool:
+    """A brief that was condensed to one level (no level list, or a single entry). A rebuild keeps it that way."""
+    return bool(brief) and len(brief.get("levels", LEVELS * [None])) <= 1
+
+
+def _n_levels(problem: dict, brief: dict | None = None) -> int:
+    return len(brief["levels"]) if single_level(brief) else LEVELS
 
 
 _DECL = re.compile(r"^(?P<indent>[ \t]*)(?:(?:public|protected|private|static|final|synchronized)\s+)*(?:[\w<>\[\],.? ]+\s+)?(?P<name>\w+)\s*\((?P<params>[^)]*)\)\s*(?:throws [\w., ]+)?\{", re.M)
@@ -130,15 +140,17 @@ def brief_payload(problem: dict, phase: dict, topics: dict) -> str:
 
 
 def request_payload(problem: dict, phase: dict, topics: dict, brief: dict | None = None) -> str:
-    n = _n_levels(problem)
+    n = _n_levels(problem, brief)
     fixed = ""
     if brief:
         shown = {k: brief[k] for k in ("kind", "class_name", "method", "inplace_param", "starter_code", "statement_md")}
+        if brief.get("support_code"):
+            shown["support_code"] = brief["support_code"]
         fixed = ("\n\n<fixed_brief>\nThe candidate is already reading this statement and typing into this starter file, so the public signature is FINAL. "
                  "Use exactly this `kind`, `class_name`, `method`, `inplace_param` and implement every solution against exactly this starter's "
                  "signatures. Return `starter_code`, `constraints` and `levels` unchanged. Return `statement_md` unchanged too, unless a worked example "
                  "in it contradicts the correct answer, in which case fix only that example.\n" + json.dumps(shown) + "\n</fixed_brief>")
-    return (_entry(problem, phase, topics) + fixed + "\n\n<task>\nProduce the full problem per the output schema. "
+    return (_entry(problem, phase, topics, single_level(brief)) + fixed + "\n\n<task>\nProduce the full problem per the output schema. "
             + (f"Provide exactly {n} entries in `levels`." if n else "Leave `levels` as an empty array.")
             + " Remember: every solution and generator you write will be executed and cross-checked.\n</task>")
 
@@ -208,12 +220,14 @@ def validate_spec(spec: dict, schema: dict, problem: dict, brief: dict | None = 
         return "perf_size must be at least 10"
     if spec["kind"] != "design":
         return "kind must be design: every problem is one class whose methods grow level by level"
-    n = _n_levels(problem)
+    n = _n_levels(problem, brief)
     if len(spec["levels"]) != n:
         return f"levels must have exactly {n} entries"
     case_levels = {c.get("level", 1) for c in spec["examples"] + spec["edge_cases"]}
     if missing := [k for k in range(1, n + 1) if k not in case_levels]:
         return f"every level needs an example or edge case; none for level(s) {missing}"
+    if single_level(brief) and case_levels != {1}:
+        return "this problem has a single level: every example and edge case must be level 1"
     if spec["inplace_param"] != int(spec["inplace_param"]):
         return "inplace_param must be an integer"
     return None

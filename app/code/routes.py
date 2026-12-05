@@ -77,6 +77,7 @@ def roadmap_rows(include_hidden: bool = False) -> list[dict]:
         attempts[a["problem_id"]].append(a)
     last_run = {r["attempt_id"]: r for r in db.rows(
         "SELECT attempt_id, passed, total, status, kind, created_at FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY attempt_id)")}
+    single = {r["problem_id"] for r in db.rows("SELECT problem_id FROM problem_briefs WHERE json_array_length(brief_json, '$.levels') <= 1")}
     out = []
     for p in db.rows("SELECT * FROM problems ORDER BY ord" if include_hidden else "SELECT * FROM problems WHERE hidden=0 ORDER BY ord"):
         mine = attempts.get(p["id"], [])
@@ -86,11 +87,12 @@ def roadmap_rows(include_hidden: bool = False) -> list[dict]:
         status = "done" if best else "attempted" if mine else "todo"
         rating = _rating(best) if best else (_rating(last) if last and last["solution_viewed"] else None)
         spec = specs.get(p["id"])
-        levels = json.loads(p["levels_json"]) if p["levels_json"] else None
+        # a condensed brief wins over the roadmap's level list, which the next content sync would restore
+        levels = json.loads(p["levels_json"]) if p["levels_json"] and p["id"] not in single else None
         # the last time the learner touched it: typing, running, hints or finishing (not merely when the tests finished building)
         touched = [max(x for x in (a["started_at"], a["updated_at"], a["finished_at"], (last_run.get(a["id"]) or {}).get("created_at")) if x) for a in mine]
         lr = last_run.get(last["id"]) if last else None
-        total = len(levels) if levels else generate.LEVELS  # a generated problem always has this many
+        total = 1 if p["id"] in single else len(levels) if levels else generate.LEVELS  # a generated problem has this many unless condensed
         cleared = max((a["level"] - 1 for a in mine), default=0)
         progress = {"cleared": total if best else min(cleared, total), "total": total}
         out.append({
@@ -298,7 +300,9 @@ async def get_problem(slug: str):
     p = _problem(slug)
     row = next(r for r in roadmap_rows(include_hidden=True) if r["id"] == p["id"])
     sp = handlers.latest_spec(p["id"])
-    out = {"problem": row, "job": _code_job(p["id"]), "spec": None, "brief": handlers.latest_brief(p["id"]), "levels_text": json.loads(p["levels_json"]) if p["levels_json"] else None}
+    brief = handlers.latest_brief(p["id"])
+    levels_text = json.loads(p["levels_json"]) if p["levels_json"] and not generate.single_level(brief) else None
+    out = {"problem": row, "job": _code_job(p["id"]), "spec": None, "brief": brief, "levels_text": levels_text}
     if sp:
         spec = sp["spec"]
         out["spec"] = {**spec, "id": sp["id"], "status": sp["status"], "model": sp["model"], "created_at": sp["created_at"],
